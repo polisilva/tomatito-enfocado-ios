@@ -98,6 +98,11 @@ struct RootTabView: View {
             PomodoroDetailSheet()
         }
         .task { await resyncLoop() }
+        // Al darle ▶ a un pomodoro se abre la pantalla del contador. En Inicio
+        // no hace falta: el cartón grande ya está ahí.
+        .onChange(of: activeTimer.openTimerRequest) { _, _ in
+            if selectedTab != 0 { showingTimer = true }
+        }
     }
 
     /// La barra roja depende de saber si hay un pomodoro activo en cualquier

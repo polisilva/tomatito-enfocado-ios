@@ -22,6 +22,9 @@ final class ActiveTimerStore: ObservableObject {
     /// (GET/POST /principal, user_meta) para sincronizar con la web, no es
     /// solo un estado local del móvil.
     @Published private(set) var principalPomodoroId: Int?
+    /// Sube cada vez que el usuario inicia un pomodoro desde la app; la raíz lo
+    /// usa para abrir la pantalla del contador (como la web al darle ▶).
+    @Published private(set) var openTimerRequest = 0
 
     private var client: APIClient?
     private var ticker: Timer?
@@ -230,6 +233,7 @@ final class ActiveTimerStore: ObservableObject {
             if let started = items.last { syncNotification(started) }
             ensureTicking()
             syncPrincipalIfNeeded()
+            openTimerRequest += 1
         } catch {
             errorMessage = error.localizedDescription
         }
