@@ -85,6 +85,8 @@ func formatHora(_ hhmm: String) -> String {
 }
 
 struct AjustesView: View {
+    @AppStorage(InicioPrefs.estiloKey) private var inicioEstilo = InicioEstilo.clasico.rawValue
+    @AppStorage(InicioPrefs.metaKey) private var metaFoco = InicioPrefs.metaPorDefecto
     @EnvironmentObject var session: SessionStore
     @EnvironmentObject var activeTimer: ActiveTimerStore
     @EnvironmentObject var activeTemporizadores: ActiveTemporizadoresStore
@@ -144,6 +146,25 @@ struct AjustesView: View {
                     Text("Automático").tag("auto")
                 }
                 .pickerStyle(.segmented)
+            }
+
+            Section {
+                Picker("Estilo", selection: $inicioEstilo) {
+                    Text("Clásico").tag(InicioEstilo.clasico.rawValue)
+                    Text("Resumen").tag(InicioEstilo.resumen.rawValue)
+                }
+                .pickerStyle(.segmented)
+                if inicioEstilo == InicioEstilo.resumen.rawValue {
+                    Stepper(value: $metaFoco, in: 5...600, step: 5) {
+                        Text("Meta diaria: \(metaFoco) min")
+                    }
+                }
+            } header: {
+                Text("Pantalla de inicio")
+            } footer: {
+                Text(inicioEstilo == InicioEstilo.resumen.rawValue
+                     ? "¿Cuántos minutos quieres estar en foco cada día? Verás tu avance en el anillo del Resumen."
+                     : "Cartón rojo grande con el contador, igual que en la web.")
             }
 
             Section {

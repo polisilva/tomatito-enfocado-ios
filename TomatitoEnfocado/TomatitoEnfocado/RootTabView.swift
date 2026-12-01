@@ -53,11 +53,13 @@ struct RootTabView: View {
         return 0
     }()
     @State private var showingTimer = false
+    @AppStorage(InicioPrefs.estiloKey) private var estilo = InicioEstilo.clasico.rawValue
     @EnvironmentObject private var activeTimer: ActiveTimerStore
 
     var body: some View {
         TabView(selection: $selectedTab) {
             AhoraMismoView()
+                .miniPomodoroBar(hidden: estilo != InicioEstilo.resumen.rawValue) { showingTimer = true }
                 .readableColumn()
                 .tabItem {
                     Label {
@@ -98,10 +100,10 @@ struct RootTabView: View {
             PomodoroDetailSheet()
         }
         .task { await resyncLoop() }
-        // Al darle ▶ a un pomodoro se abre la pantalla del contador. En Inicio
+        // Al darle ▶ a un pomodoro se abre la pantalla del contador. En Inicio clásico
         // no hace falta: el cartón grande ya está ahí.
         .onChange(of: activeTimer.openTimerRequest) { _, _ in
-            if selectedTab != 0 { showingTimer = true }
+            if selectedTab != 0 || estilo == InicioEstilo.resumen.rawValue { showingTimer = true }
         }
     }
 

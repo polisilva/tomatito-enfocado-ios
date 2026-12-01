@@ -46,12 +46,20 @@ struct AhoraMismoView: View {
     @State private var cuenta: CuentaInfo?
     @State private var showingPerfil = false
     @ObservedObject private var ajustes = AjustesStore.shared
+    @AppStorage(InicioPrefs.estiloKey) private var estilo = InicioEstilo.clasico.rawValue
+    @AppStorage(InicioPrefs.metaKey) private var meta = InicioPrefs.metaPorDefecto
+    @State private var minutosHoy = 0
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 28) {
-                    if activeTimer.items.isEmpty {
+                    vistaToggle
+                        .padding(.bottom, -16)
+
+                    if estilo == InicioEstilo.resumen.rawValue {
+                        resumenTop
+                    } else if activeTimer.items.isEmpty {
                         IdlePomodoroCard(
                             lastPomodoro: lastUsedPomodoro,
                             onCreate: { showingCreate = true },
@@ -263,6 +271,51 @@ struct AhoraMismoView: View {
         }
     }
 
+    /// Botón sencillo para cambiar entre la vista clásica y el Resumen sin ir a Ajustes.
+    private var vistaToggle: some View {
+        let esResumen = estilo == InicioEstilo.resumen.rawValue
+        return HStack {
+            Spacer()
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    estilo = esResumen ? InicioEstilo.clasico.rawValue : InicioEstilo.resumen.rawValue
+                }
+            } label: {
+                Label(esResumen ? "Vista clásica" : "Vista resumen",
+                      systemImage: esResumen ? "rectangle.grid.1x2" : "chart.pie")
+                    .font(.footnote.weight(.medium))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(esResumen ? "Cambiar a vista clásica" : "Cambiar a vista resumen")
+        }
+        .padding(.horizontal)
+    }
+
+    /// Vista "Resumen" (estilo Fitness): anillo con el foco de hoy. El pomodoro en
+    /// marcha se ve en la barra roja de abajo y se abre con un toque.
+    private var resumenTop: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Foco de hoy").font(.headline)
+            FocoHoyCard(minutos: minutosHoy, meta: max(1, meta))
+            if activeTimer.items.isEmpty {
+                IniciarPomodoroRow(
+                    pomodoro: lastUsedPomodoro,
+                    onStart: { pomodoro in Task { await activeTimer.start(pomodoro: pomodoro) } },
+                    onCreate: { showingCreate = true }
+                )
+            }
+            if let errorMessage = activeTimer.errorMessage {
+                Text(errorMessage)
+                    .foregroundStyle(.red)
+                    .font(.footnote)
+            }
+        }
+        .padding(.horizontal)
+    }
+
     /// Título del app + foto de perfil, agrupados y centrados arriba.
     private var header: some View {
         HStack(spacing: 12) {
@@ -329,6 +382,25 @@ struct AhoraMismoView: View {
             historial = page.data
         } catch {
             // Silencioso: esta sección es solo un preview, no bloquea la pantalla.
+        }
+        await loadFocoHoy()
+    }
+
+    private static let isoDay: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    /// Minutos en foco de hoy (mismo dato del resumen del historial que usa el Watch).
+    private func loadFocoHoy() async {
+        let day = Self.isoDay.string(from: Date())
+        do {
+            let page: HistorialPage = try await session.client.requestFull("history-sesiones?date_from=\(day)&date_to=\(day)&per_page=1")
+            minutosHoy = page.summary.minutos
+        } catch {
+            // Silencioso: si falla se queda el último valor.
         }
     }
 

@@ -1,0 +1,127 @@
+//
+//  InicioResumen.swift
+//  TomatitoEnfocado
+//
+//  Segunda vista de Inicio, inspirada en el Resumen de la app Fitness: un anillo
+//  con el tiempo en foco de hoy y una meta diaria que elige el usuario.
+//  La vista clásica (cartón rojo grande, igual que la web) sigue disponible y
+//  se cambia desde Ajustes.
+//
+
+import SwiftUI
+
+enum InicioEstilo: String, CaseIterable {
+    case clasico
+    case resumen
+}
+
+enum InicioPrefs {
+    static let estiloKey = "inicioEstilo"
+    static let metaKey = "metaFocoMinutos"
+    static let metaPorDefecto = 100
+}
+
+/// Anillo del foco de hoy: se cierra al llegar a la meta y el número sigue
+/// subiendo si se supera.
+struct FocoHoyCard: View {
+    var minutos: Int
+    var meta: Int
+
+    private let red = Color(red: 0.95, green: 0.28, blue: 0.32)
+
+    private var progress: Double {
+        min(1, Double(minutos) / Double(max(1, meta)))
+    }
+
+    private var detalle: String {
+        if minutos > meta { return "¡Meta superada! +\(minutos - meta) min" }
+        if minutos == meta { return "¡Meta cumplida!" }
+        return "Faltan \(meta - minutos) min"
+    }
+
+    var body: some View {
+        HStack(spacing: 20) {
+            ZStack {
+                Circle().stroke(red.opacity(0.18), lineWidth: 16)
+                if progress > 0 {
+                    Circle()
+                        .trim(from: 0, to: progress)
+                        .stroke(red, style: StrokeStyle(lineWidth: 16, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.6), value: progress)
+                }
+                VStack(spacing: 0) {
+                    Text("\(minutos)")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(red)
+                    Text("MIN")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(red)
+                }
+            }
+            .frame(width: 132, height: 132)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Tiempo en foco")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text("\(minutos) de \(meta) min")
+                    .font(.title3.weight(.semibold))
+                Text(detalle)
+                    .font(.footnote)
+                    .foregroundStyle(minutos >= meta ? Color.green : Color.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Tiempo en foco hoy: \(minutos) de \(meta) minutos. \(detalle)")
+    }
+}
+
+/// Atajo para empezar el último pomodoro usado (o crear uno si aún no hay).
+struct IniciarPomodoroRow: View {
+    var pomodoro: Pomodoro?
+    var onStart: (Pomodoro) -> Void
+    var onCreate: () -> Void
+
+    private let red = Color(red: 0.95, green: 0.28, blue: 0.32)
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let pomodoro {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(pomodoro.name).font(.subheadline.weight(.semibold))
+                    Text("Último pomodoro · \(pomodoro.work) min")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { onStart(pomodoro) } label: {
+                    Image(systemName: "play.fill")
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(red, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Iniciar \(pomodoro.name)")
+            } else {
+                Text("Aún no tienes pomodoros")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Crear pomodoro", action: onCreate)
+                    .buttonStyle(.borderedProminent)
+                    .tint(red)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+}
