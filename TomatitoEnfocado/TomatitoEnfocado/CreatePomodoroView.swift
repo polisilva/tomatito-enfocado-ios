@@ -7,6 +7,21 @@
 
 import SwiftUI
 
+extension View {
+    /// Aviso que explica por qué no se puede guardar un formulario.
+    /// Lo comparten pomodoros, alarmas y temporizadores.
+    func avisoGuardar(_ aviso: Binding<String?>) -> some View {
+        alert(
+            "No se puede guardar",
+            isPresented: Binding(get: { aviso.wrappedValue != nil }, set: { if !$0 { aviso.wrappedValue = nil } })
+        ) {
+            Button("Entendido", role: .cancel) {}
+        } message: {
+            Text(aviso.wrappedValue ?? "")
+        }
+    }
+}
+
 private extension View {
     /// Caja redondeada gris clara para cada campo — mismo lenguaje visual
     /// que el mockup de referencia, en vez del Form nativo del sistema.
@@ -115,6 +130,7 @@ struct CreatePomodoroView: View {
     @State private var vibration = true
     @State private var isSaving = false
     @State private var errorMessage: String?
+    @State private var aviso: String?
 
     /// Repeticiones como número para el Stepper: 0 = en bucle (texto vacío).
     private var repetitionsValue: Binding<Int> {
@@ -261,7 +277,11 @@ struct CreatePomodoroView: View {
 
                     HStack(spacing: 12) {
                         Button {
-                            Task { await save() }
+                            if name.trimmingCharacters(in: .whitespaces).isEmpty {
+                                aviso = "Escribe un nombre para tu pomodoro."
+                            } else {
+                                Task { await save() }
+                            }
                         } label: {
                             HStack {
                                 if isSaving {
@@ -275,7 +295,7 @@ struct CreatePomodoroView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(.red)
                         .foregroundStyle(.white)
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || isSaving)
+                        .disabled(isSaving)
 
                         Button("Cancelar") { dismiss() }
                             .buttonStyle(.bordered)
@@ -301,6 +321,7 @@ struct CreatePomodoroView: View {
             .background(Color(.systemGroupedBackground))
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { populateFromExisting() }
+            .avisoGuardar($aviso)
         }
     }
 

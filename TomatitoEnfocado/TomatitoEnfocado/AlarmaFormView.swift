@@ -26,6 +26,7 @@ struct AlarmaFormView: View {
     @State private var endDate = Date()
     @State private var isSaving = false
     @State private var errorMessage: String?
+    @State private var aviso: String?
 
     private let repeatOptions: [(key: String, label: String)] = [
         ("none", "Sin repetición"),
@@ -154,7 +155,11 @@ struct AlarmaFormView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
-                        Task { await save() }
+                        if name.trimmingCharacters(in: .whitespaces).isEmpty {
+                            aviso = "Escribe un nombre para tu alarma."
+                        } else {
+                            Task { await save() }
+                        }
                     } label: {
                         if isSaving {
                             ProgressView()
@@ -162,11 +167,12 @@ struct AlarmaFormView: View {
                             Text("Guardar")
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || isSaving)
+                    .disabled(isSaving)
                 }
             }
         }
         .onAppear { populateFromExisting() }
+        .avisoGuardar($aviso)
     }
 
     private func populateFromExisting() {

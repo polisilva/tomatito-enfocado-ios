@@ -21,6 +21,7 @@ struct CreateTemporizadorView: View {
     @State private var sound: String = "default"
     @State private var isSaving = false
     @State private var errorMessage: String?
+    @State private var aviso: String?
 
     // Mismas opciones que el picker de temporizadores en la web.
     private let soundOptions: [(key: String, label: String)] = [
@@ -66,7 +67,13 @@ struct CreateTemporizadorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
-                        Task { await save() }
+                        if name.trimmingCharacters(in: .whitespaces).isEmpty {
+                            aviso = "Escribe un nombre para tu temporizador."
+                        } else if totalSeconds < 1 {
+                            aviso = "La duración tiene que ser de al menos 1 segundo."
+                        } else {
+                            Task { await save() }
+                        }
                     } label: {
                         if isSaving {
                             ProgressView()
@@ -74,11 +81,12 @@ struct CreateTemporizadorView: View {
                             Text("Guardar")
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || totalSeconds < 1 || isSaving)
+                    .disabled(isSaving)
                 }
             }
         }
         .onAppear { populateFromExisting() }
+        .avisoGuardar($aviso)
     }
 
     private var totalSeconds: Int { hours * 3600 + minutes * 60 + seconds }
