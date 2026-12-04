@@ -626,7 +626,7 @@ struct ActivePomodoroCard: View {
                         .foregroundStyle(Color(red: 0.95, green: 0.28, blue: 0.32))
                     }
                 } else {
-                    HStack(spacing: 16) {
+                    HStack(spacing: 12) {
                         Button(item.isPaused ? "Reanudar" : "Pausar") {
                             Task { await activeTimer.togglePause(item) }
                         }
@@ -635,6 +635,13 @@ struct ActivePomodoroCard: View {
 
                         Button("Cancelar") {
                             Task { await activeTimer.stop(item) }
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.white)
+
+                        // Como el ↻ del cartón de la web: vuelve a empezar desde el principio.
+                        Button("Reiniciar") {
+                            Task { await activeTimer.restart(item) }
                         }
                         .buttonStyle(.bordered)
                         .tint(.white)
