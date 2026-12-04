@@ -633,7 +633,7 @@ struct ActivePomodoroCard: View {
                         .buttonStyle(.bordered)
                         .tint(.white)
 
-                        Button("Cancelar") {
+                        Button("Detener") {
                             Task { await activeTimer.stop(item) }
                         }
                         .buttonStyle(.bordered)
