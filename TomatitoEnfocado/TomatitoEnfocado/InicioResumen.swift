@@ -21,6 +21,64 @@ enum InicioPrefs {
     static let metaPorDefecto = 100
 }
 
+/// Meta diaria en Ajustes: se puede tocar el número y escribirlo, o usar − / +.
+struct MetaDiariaRow: View {
+    @Binding var meta: Int
+    private let rango = 5...600
+
+    @State private var texto = ""
+    @FocusState private var editando: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Meta diaria:")
+            // Al tocarlo se vacía para escribir directamente; el valor actual queda de guía.
+            TextField(String(meta), text: $texto)
+                .keyboardType(.numberPad)
+                .focused($editando)
+                .multilineTextAlignment(.center)
+                .frame(width: 52)
+                .padding(.vertical, 5)
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel("Meta diaria en minutos")
+            Text("min")
+            Spacer()
+            Stepper("Meta diaria", value: $meta, in: rango, step: 5)
+                .labelsHidden()
+        }
+        .onAppear { texto = String(meta) }
+        .onChange(of: texto) { _, nuevo in
+            let digitos = String(nuevo.filter(\.isNumber).prefix(3))
+            if digitos != nuevo {
+                texto = digitos
+            } else if let numero = Int(digitos), rango.contains(numero) {
+                meta = numero
+            }
+        }
+        .onChange(of: meta) { _, nuevo in
+            if Int(texto) != nuevo { texto = String(nuevo) }
+        }
+        .onChange(of: editando) { _, activo in
+            if activo {
+                texto = ""
+            } else {
+                // Fuera de rango se ajusta al límite; vacío deja el valor anterior.
+                meta = min(max(Int(texto) ?? meta, rango.lowerBound), rango.upperBound)
+                texto = String(meta)
+            }
+        }
+        // El teclado numérico no trae tecla de cierre.
+        .toolbar {
+            if editando {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Listo") { editando = false }
+                }
+            }
+        }
+    }
+}
+
 /// Anillo del foco de hoy: se cierra al llegar a la meta y el número sigue
 /// subiendo si se supera.
 struct FocoHoyCard: View {

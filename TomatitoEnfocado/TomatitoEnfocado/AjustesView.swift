@@ -155,9 +155,7 @@ struct AjustesView: View {
                 }
                 .pickerStyle(.segmented)
                 if inicioEstilo == InicioEstilo.resumen.rawValue {
-                    Stepper(value: $metaFoco, in: 5...600, step: 5) {
-                        Text("Meta diaria: \(metaFoco) min")
-                    }
+                    MetaDiariaRow(meta: $metaFoco)
                 }
             } header: {
                 Text("Pantalla de inicio")
