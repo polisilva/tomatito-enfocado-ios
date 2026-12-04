@@ -4,8 +4,8 @@
 //
 //  Segunda vista de Inicio, inspirada en el Resumen de la app Fitness: un anillo
 //  con el tiempo en foco de hoy y una meta diaria que elige el usuario.
-//  La vista clásica (cartón rojo grande, igual que la web) sigue disponible y
-//  se cambia desde Ajustes.
+//  La vista "Contador" (cartón rojo grande, igual que la web) sigue disponible y
+//  se cambia desde el selector de Inicio o desde Ajustes.
 //
 
 import SwiftUI
@@ -86,6 +86,7 @@ struct FocoHoyCard: View {
 /// Atajo para empezar el último pomodoro usado (o crear uno si aún no hay).
 struct IniciarPomodoroRow: View {
     var pomodoro: Pomodoro?
+    var esUltimo = true
     var onStart: (Pomodoro) -> Void
     var onCreate: () -> Void
 
@@ -96,7 +97,7 @@ struct IniciarPomodoroRow: View {
             if let pomodoro {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(pomodoro.name).font(.subheadline.weight(.semibold))
-                    Text("Último pomodoro · \(pomodoro.work) min")
+                    Text("\(esUltimo ? "Último pomodoro" : "Tu pomodoro") · \(pomodoro.work) min")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

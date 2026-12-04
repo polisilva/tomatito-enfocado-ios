@@ -150,7 +150,7 @@ struct AjustesView: View {
 
             Section {
                 Picker("Estilo", selection: $inicioEstilo) {
-                    Text("Clásico").tag(InicioEstilo.clasico.rawValue)
+                    Text("Contador").tag(InicioEstilo.clasico.rawValue)
                     Text("Resumen").tag(InicioEstilo.resumen.rawValue)
                 }
                 .pickerStyle(.segmented)

@@ -271,26 +271,15 @@ struct AhoraMismoView: View {
         }
     }
 
-    /// Botón sencillo para cambiar entre la vista clásica y el Resumen sin ir a Ajustes.
+    /// Selector sencillo para cambiar entre el contador y el resumen sin ir a Ajustes.
     private var vistaToggle: some View {
-        let esResumen = estilo == InicioEstilo.resumen.rawValue
-        return HStack {
-            Spacer()
-            Button {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    estilo = esResumen ? InicioEstilo.clasico.rawValue : InicioEstilo.resumen.rawValue
-                }
-            } label: {
-                Label(esResumen ? "Vista clásica" : "Vista resumen",
-                      systemImage: esResumen ? "rectangle.grid.1x2" : "chart.pie")
-                    .font(.footnote.weight(.medium))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(esResumen ? "Cambiar a vista clásica" : "Cambiar a vista resumen")
+        Picker("Pantalla de inicio", selection: $estilo.animation(.easeInOut(duration: 0.25))) {
+            Text("Contador").tag(InicioEstilo.clasico.rawValue)
+            Text("Resumen").tag(InicioEstilo.resumen.rawValue)
         }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 280)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal)
     }
 
@@ -302,7 +291,9 @@ struct AhoraMismoView: View {
             FocoHoyCard(minutos: minutosHoy, meta: max(1, meta))
             if activeTimer.items.isEmpty {
                 IniciarPomodoroRow(
-                    pomodoro: lastUsedPomodoro,
+                    // Si hoy aún no se ha usado ninguno, se ofrece el primero guardado.
+                    pomodoro: lastUsedPomodoro ?? pomodoros.first,
+                    esUltimo: lastUsedPomodoro != nil,
                     onStart: { pomodoro in Task { await activeTimer.start(pomodoro: pomodoro) } },
                     onCreate: { showingCreate = true }
                 )
