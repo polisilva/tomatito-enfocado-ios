@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7E3A91C45D2B8F06A1C4EA05 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7E3A91C45D2B8F06A1C4EA04 /* Localizable.strings */; };
 		E6777C4330494BA700C4512F /* TomatitoEnfocadoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6777C4230494BA700C4512F /* TomatitoEnfocadoApp.swift */; };
 		E6777C4530494BA700C4512F /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6777C4430494BA700C4512F /* ContentView.swift */; };
 		344651ECDB7A8B387BAF4E73 /* KeychainHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4942CA84ABF2772E4C818737 /* KeychainHelper.swift */; };
@@ -52,6 +53,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		7E3A91C45D2B8F06A1C4EA03 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
 		E6777C3F30494BA700C4512F /* TomatitoEnfocado.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TomatitoEnfocado.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E6777C4230494BA700C4512F /* TomatitoEnfocadoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TomatitoEnfocadoApp.swift; sourceTree = "<group>"; };
 		E6777C4430494BA700C4512F /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -163,6 +165,7 @@
 				8AC14CCB2A5DF09762167DE5 /* AjustesView.swift */,
 				6592930CEC42D5877B074A74 /* Sounds */,
 				E6777C4630494BAA00C4512F /* Assets.xcassets */,
+				7E3A91C45D2B8F06A1C4EA04 /* Localizable.strings */,
 				E6777C4830494BAA00C4512F /* Preview Content */,
 			);
 			path = TomatitoEnfocado;
@@ -279,10 +282,10 @@
 			};
 			buildConfigurationList = E6777C3A30494BA700C4512F /* Build configuration list for PBXProject "TomatitoEnfocado" */;
 			compatibilityVersion = "Xcode 14.0";
-			developmentRegion = en;
+			developmentRegion = es;
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				en,
+				es,
 				Base,
 			);
 			mainGroup = E6777C3630494BA700C4512F;
@@ -303,6 +306,7 @@
 			files = (
 				E6777C4A30494BAA00C4512F /* Preview Assets.xcassets in Resources */,
 				E6777C4730494BAA00C4512F /* Assets.xcassets in Resources */,
+				7E3A91C45D2B8F06A1C4EA05 /* Localizable.strings in Resources */,
 				83709CD89B8639C7DBD0260D /* Sounds in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -370,6 +374,17 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		7E3A91C45D2B8F06A1C4EA04 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				7E3A91C45D2B8F06A1C4EA03 /* es */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		E6777C4B30494BAA00C4512F /* Debug */ = {
