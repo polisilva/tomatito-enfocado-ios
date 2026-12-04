@@ -145,6 +145,7 @@ struct TemporizadoresView: View {
                     .refreshable { await load() }
                 }
             }
+            .miniPomodoroBar()
             .navigationTitle("Temporizadores")
             .sheet(isPresented: $showingCreate) {
                 CreateTemporizadorView(onCreated: { Task { await load() } })

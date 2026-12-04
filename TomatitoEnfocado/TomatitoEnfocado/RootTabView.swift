@@ -59,7 +59,6 @@ struct RootTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             AhoraMismoView()
-                .miniPomodoroBar(hidden: estilo != InicioEstilo.resumen.rawValue) { showingTimer = true }
                 .readableColumn()
                 .tabItem {
                     Label {
@@ -71,19 +70,16 @@ struct RootTabView: View {
                 .tag(0)
 
             PomodorosView()
-                .miniPomodoroBar { showingTimer = true }
                 .readableColumn()
                 .tabItem { Label("Pomodoros", systemImage: "timer") }
                 .tag(1)
 
             AlarmasView()
-                .miniPomodoroBar { showingTimer = true }
                 .readableColumn()
                 .tabItem { Label("Alarmas", systemImage: "alarm") }
                 .tag(2)
 
             TemporizadoresView(selectedTab: $selectedTab)
-                .miniPomodoroBar { showingTimer = true }
                 .readableColumn()
                 .tabItem { Label("Temporizadores", systemImage: "hourglass") }
                 .tag(3)
@@ -91,11 +87,11 @@ struct RootTabView: View {
             NavigationStack {
                 AjustesView()
             }
-            .miniPomodoroBar { showingTimer = true }
             .readableColumn()
             .tabItem { Label("Ajustes", systemImage: "gearshape") }
             .tag(4)
         }
+        .environment(\.abrirPomodoro, { showingTimer = true })
         .sheet(isPresented: $showingTimer) {
             PomodoroDetailSheet()
         }

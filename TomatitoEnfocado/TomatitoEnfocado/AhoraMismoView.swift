@@ -231,6 +231,7 @@ struct AhoraMismoView: View {
             }
             .background(Color(.systemGroupedBackground))
             .safeAreaInset(edge: .top, spacing: 0) { header }
+            .miniPomodoroBar(hidden: estilo != InicioEstilo.resumen.rawValue)
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingPerfil, onDismiss: { Task { await loadCuenta() } }) {
                 PerfilView()

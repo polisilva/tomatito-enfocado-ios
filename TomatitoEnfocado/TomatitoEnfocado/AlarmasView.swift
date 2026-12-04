@@ -131,6 +131,7 @@ struct AlarmasView: View {
                     .refreshable { await load() }
                 }
             }
+            .miniPomodoroBar()
             .navigationTitle("Alarmas")
             .sheet(isPresented: $showingCreate) {
                 AlarmaFormView(existing: nil, onSaved: { Task { await load() } })

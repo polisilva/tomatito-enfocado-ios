@@ -150,6 +150,7 @@ struct PomodorosView: View {
                 }
                 .listRowBackground(Color.clear)
             }
+            .miniPomodoroBar()
             .navigationTitle("Pomodoros")
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar...")
             .refreshable {

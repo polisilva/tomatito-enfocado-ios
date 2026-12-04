@@ -186,6 +186,7 @@ struct AjustesView: View {
                 Text("Se usan cuando un pomodoro, temporizador o alarma está en \"Predeterminado\".")
             }
         }
+        .miniPomodoroBar()
         .navigationTitle("Ajustes")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: ajustes.signature) { _, _ in

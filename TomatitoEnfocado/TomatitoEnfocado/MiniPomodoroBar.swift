@@ -152,17 +152,30 @@ struct PomodoroDetailSheet: View {
     }
 }
 
-/// Coloca la barra sobre la barra de pestañas (el contenido de la pestaña
-/// recibe el espacio extra automáticamente, así no tapa el final de la lista).
+/// Acción para abrir la pantalla del contador; la define RootTabView.
+private struct AbrirPomodoroKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
+extension EnvironmentValues {
+    var abrirPomodoro: () -> Void {
+        get { self[AbrirPomodoroKey.self] }
+        set { self[AbrirPomodoroKey.self] = newValue }
+    }
+}
+
+/// Coloca la barra sobre la barra de pestañas. Se aplica a la lista de cada
+/// pantalla (dentro del NavigationStack): así la lista recibe el margen y la
+/// barra no tapa el último botón.
 struct MiniPomodoroBarInset: ViewModifier {
     @EnvironmentObject var activeTimer: ActiveTimerStore
+    @Environment(\.abrirPomodoro) private var abrirPomodoro
     var hidden: Bool
-    var onTap: () -> Void
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
             if !hidden && activeTimer.hasActive {
-                MiniPomodoroBar(onTap: onTap)
+                MiniPomodoroBar(onTap: abrirPomodoro)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
             }
@@ -171,7 +184,7 @@ struct MiniPomodoroBarInset: ViewModifier {
 }
 
 extension View {
-    func miniPomodoroBar(hidden: Bool = false, onTap: @escaping () -> Void) -> some View {
-        modifier(MiniPomodoroBarInset(hidden: hidden, onTap: onTap))
+    func miniPomodoroBar(hidden: Bool = false) -> some View {
+        modifier(MiniPomodoroBarInset(hidden: hidden))
     }
 }
