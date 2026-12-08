@@ -272,15 +272,20 @@ struct AhoraMismoView: View {
         }
     }
 
-    /// Selector sencillo para cambiar entre el contador y el resumen sin ir a Ajustes.
+    /// Selector discreto (solo iconos, a la derecha) para cambiar entre el contador
+    /// y el resumen sin ir a Ajustes.
     private var vistaToggle: some View {
         Picker("Pantalla de inicio", selection: $estilo.animation(.easeInOut(duration: 0.25))) {
-            Text("Contador").tag(InicioEstilo.clasico.rawValue)
-            Text("Resumen").tag(InicioEstilo.resumen.rawValue)
+            Image(systemName: "timer")
+                .accessibilityLabel("Contador")
+                .tag(InicioEstilo.clasico.rawValue)
+            Image(systemName: "circle.circle")
+                .accessibilityLabel("Resumen")
+                .tag(InicioEstilo.resumen.rawValue)
         }
         .pickerStyle(.segmented)
-        .frame(maxWidth: 280)
-        .frame(maxWidth: .infinity)
+        .frame(width: 88)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.horizontal)
     }
 
