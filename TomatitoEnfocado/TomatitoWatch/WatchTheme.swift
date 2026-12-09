@@ -46,6 +46,8 @@ struct ActivityRings: View {
 struct RoundControl: View {
     var systemName: String
     var color: Color
+    /// Nombre del botón para VoiceOver, como el aria-label de la web.
+    var label: String
     var action: () -> Void
 
     var body: some View {
@@ -57,5 +59,6 @@ struct RoundControl: View {
                 .background(color.opacity(0.25), in: Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }

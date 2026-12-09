@@ -56,79 +56,190 @@ struct WatchRootView: View {
     }
 }
 
+/// "Ahora", como el cartón de la web y el iPhone: el pomodoro destacado ⭐ va
+/// grande y, si hay más en marcha, debajo sale la lista para elegir otro.
 private struct NowView: View {
     @EnvironmentObject var store: WatchStore
     @Binding var page: Int
 
     var body: some View {
-        if store.active.isEmpty {
-            VStack(spacing: 8) {
-                ZStack {
-                    Circle().stroke(Color.fitRed.opacity(0.25), lineWidth: 10)
-                    Image(systemName: "timer")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(Color.fitRed)
-                }
-                .frame(width: 72, height: 72)
-                Text("Nada en marcha").font(.headline)
-                Button("Iniciar uno") { page = 2 }
-                    .tint(Color.fitRed)
-            }
-        } else {
+        if let featured = store.featured {
             ScrollView {
-                VStack(spacing: 14) {
-                    ForEach(store.active) { item in
-                        let color = phaseColor(item.phase)
-                        VStack(spacing: 4) {
-                            ZStack {
-                                ActivityRings(rings: [.init(progress: item.progress, color: color)], lineWidth: 10)
-                                VStack(spacing: 0) {
-                                    Text(clock(item.remaining))
-                                        .font(.system(size: 28, weight: .semibold, design: .rounded))
-                                        .monospacedDigit()
-                                    Text(item.isPaused ? "En pausa" : item.phaseLabel)
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(color)
-                                        // "Descanso corto" no cabe entero dentro del anillo.
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.7)
-                                        .frame(maxWidth: 76)
-                                }
-                            }
-                            .frame(width: 108, height: 108)
-                            Text(item.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            if item.awaitingAdvance {
-                                // Igual que el botón del cartón de la web cuando la fase no avanza sola.
-                                Button {
-                                    Task { await store.advancePhase(item) }
-                                } label: {
-                                    Label(item.phase == "work" ? "¿Empezar Descanso?" : "¿Volver al Trabajo?", systemImage: "play.fill")
-                                        .font(.footnote.weight(.semibold))
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.8)
-                                }
-                                .tint(phaseColor(item.nextPhase))
-                            } else if item.remaining == 0 && !item.isPaused {
-                                HStack(spacing: 6) {
-                                    ProgressView().frame(width: 16, height: 16)
-                                    Text("Avanzando de fase…")
-                                }
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .frame(height: 44)
-                            } else {
-                                HStack(spacing: 14) {
-                                    RoundControl(systemName: item.isPaused ? "play.fill" : "pause.fill", color: .yellow) {
-                                        Task { await store.togglePause(item) }
-                                    }
-                                    RoundControl(systemName: "stop.fill", color: .fitRed) {
-                                        Task { await store.stop(item) }
-                                    }
-                                }
-                            }
-                        }
+                VStack(spacing: 10) {
+                    FeaturedPomodoro(item: featured)
+                    if !featured.awaitingAdvance && !featured.nextPhaseText.isEmpty {
+                        Text(featured.nextPhaseText)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    if store.active.count > 1 {
+                        ActivePomodorosList()
                     }
                 }
+            }
+
+        } else {
+            IdleView(page: $page)
+        }
+    }
+}
+
+private struct FeaturedPomodoro: View {
+    @EnvironmentObject var store: WatchStore
+    var item: WatchActive
+
+    var body: some View {
+        let color = phaseColor(item.phase)
+        VStack(spacing: 4) {
+            ZStack {
+                ActivityRings(rings: [.init(progress: item.progress, color: color)], lineWidth: 10)
+                VStack(spacing: 0) {
+                    Text(item.isPaused ? "Pausado" : item.phaseLabel)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(item.isPaused ? Color.orange : color)
+                        // "Descanso corto" no cabe entero en lo alto del anillo.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: 70)
+                    Text(clock(item.remaining))
+                        .font(.system(size: 28, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                    Text(item.totalLabel)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            .frame(width: 108, height: 108)
+            HStack(spacing: 3) {
+                Text(item.name).lineLimit(1)
+                Text("· Ciclo \(item.cycleLabel)").fixedSize()
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            controls
+        }
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        if item.awaitingAdvance {
+            // Igual que el botón del cartón de la web cuando la fase no avanza sola.
+            Button {
+                Task { await store.advancePhase(item) }
+            } label: {
+                Label(item.phase == "work" ? "¿Empezar Descanso?" : "¿Volver al Trabajo?", systemImage: "play.fill")
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .tint(phaseColor(item.nextPhase))
+        } else if item.remaining == 0 && !item.isPaused {
+            HStack(spacing: 6) {
+                ProgressView().frame(width: 16, height: 16)
+                Text("Avanzando de fase…")
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .frame(height: 44)
+        } else {
+            // Mismo orden que la web y el iPhone: Pausar · Detener · Reiniciar.
+            HStack(spacing: 10) {
+                RoundControl(systemName: item.isPaused ? "play.fill" : "pause.fill", color: .yellow,
+                             label: item.isPaused ? "Reanudar" : "Pausar") {
+                    Task { await store.togglePause(item) }
+                }
+                RoundControl(systemName: "stop.fill", color: .fitRed, label: "Detener") {
+                    Task { await store.stop(item) }
+                }
+                RoundControl(systemName: "arrow.clockwise", color: .white, label: "Reiniciar") {
+                    Task { await store.restart(item) }
+                }
+            }
+        }
+    }
+}
+
+/// Todos los pomodoros en marcha; al tocar uno pasa a ser el destacado ⭐
+/// (se guarda en el servidor, como en la web y el iPhone).
+private struct ActivePomodorosList: View {
+    @EnvironmentObject var store: WatchStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Pomodoros activos")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ForEach(store.active) { item in
+                let isPrincipal = item.pomodoroId == store.principalPomodoroId
+                Button {
+                    Task { await store.setPrincipal(item) }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: isPrincipal ? "star.fill" : "star")
+                            .foregroundStyle(isPrincipal ? Color.yellow : Color.secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.name)
+                                .font(.footnote.weight(.semibold))
+                                .lineLimit(1)
+                            // El tiempo siempre entero; si no cabe, se acorta la fase.
+                            HStack(spacing: 3) {
+                                Text(item.isPaused ? "Pausado" : item.phaseLabel)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                Text("· \(clock(item.remaining))")
+                                    .monospacedDigit()
+                                    .fixedSize()
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(item.isPaused ? Color.orange : phaseColor(item.phase))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+                    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(isPrincipal ? "" : "Destacar este pomodoro")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Sin nada en marcha, como el cartón "Sin pomodoro activo" de la web y el
+/// iPhone: atajo para volver a empezar el último de hoy.
+private struct IdleView: View {
+    @EnvironmentObject var store: WatchStore
+    @Binding var page: Int
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                ZStack {
+                    Circle().stroke(Color.fitRed.opacity(0.25), lineWidth: 8)
+                    Text("--:--")
+                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(width: 64, height: 64)
+                Text("Sin pomodoro activo")
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                if let last = store.lastTodayPomodoro {
+                    Button {
+                        Task { await store.start(last) }
+                    } label: {
+                        Label("Reiniciar \"\(last.name)\"", systemImage: "arrow.clockwise")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .tint(Color.fitRed)
+                }
+                Button("Iniciar uno") { page = 2 }
+                    .tint(store.lastTodayPomodoro == nil ? Color.fitRed : Color.gray)
             }
         }
     }
