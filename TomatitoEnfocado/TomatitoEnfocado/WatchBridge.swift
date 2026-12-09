@@ -4,6 +4,7 @@
 //
 //  Envía la sesión (servidor + usuario + clave de aplicación) al Apple Watch
 //  con WatchConnectivity, para que el reloj no pida iniciar sesión otra vez.
+//  Con ella va la meta diaria de foco de Ajustes, para el anillo del reloj.
 //
 
 import Foundation
@@ -28,8 +29,16 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         push()
     }
 
+    /// La meta diaria cambió en Ajustes: el reloj la usa en su anillo de "Hoy".
+    func metaChanged() {
+        push()
+    }
+
     private func push() {
-        guard WCSession.isSupported(), let context = pending else { return }
+        guard WCSession.isSupported(), var context = pending else { return }
+        // La meta viaja con la sesión: el reloj solo guarda el último contexto recibido.
+        let meta = UserDefaults.standard.integer(forKey: InicioPrefs.metaKey)
+        context[InicioPrefs.metaKey] = meta > 0 ? meta : InicioPrefs.metaPorDefecto
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired else { return }
         do {

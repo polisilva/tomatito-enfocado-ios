@@ -192,6 +192,10 @@ struct AjustesView: View {
         .onChange(of: ajustes.signature) { _, _ in
             Task { await persist() }
         }
+        // El reloj muestra la misma meta en su anillo de "Hoy".
+        .onChange(of: metaFoco) { _, _ in
+            WatchBridge.shared.metaChanged()
+        }
         .task { await loadCuenta() }
         .sheet(isPresented: $showingPerfil, onDismiss: { Task { await loadCuenta() } }) {
             PerfilView()
