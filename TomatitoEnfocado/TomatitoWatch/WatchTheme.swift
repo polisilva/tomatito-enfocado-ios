@@ -48,14 +48,15 @@ struct RoundControl: View {
     var color: Color
     /// Nombre del botón para VoiceOver, como el aria-label de la web.
     var label: String
+    var size: CGFloat = 44
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: size * 0.41, weight: .bold))
                 .foregroundStyle(color)
-                .frame(width: 44, height: 44)
+                .frame(width: size, height: size)
                 .background(color.opacity(0.25), in: Circle())
         }
         .buttonStyle(.plain)

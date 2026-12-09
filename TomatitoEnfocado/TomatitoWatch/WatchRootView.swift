@@ -2,7 +2,7 @@
 //  WatchRootView.swift
 //  TomatitoWatch
 //
-//  Cuatro páginas verticales: Ahora / Hoy / Iniciar / Alarma, con el estilo de
+//  Cuatro páginas verticales: Ahora / Hoy / Iniciar / Alarmas, con el estilo de
 //  Fitness: fondo negro, anillos y cifras grandes de colores.
 //
 
@@ -43,6 +43,17 @@ struct WatchRootView: View {
             .tabViewStyle(.verticalPage)
             .fontDesign(.rounded)
             .tint(Color.fitRed)
+            // Alarma sonando: como en el iPhone, solo se cierra con "Detener alarma"
+            // (o si la detienen en la web o el iPhone).
+            .alert(
+                store.firingAlarma.map { "⏰ \($0.name)" } ?? "",
+                isPresented: Binding(get: { store.firingAlarma != nil }, set: { _ in }),
+                presenting: store.firingAlarma
+            ) { alarma in
+                Button("Detener alarma") { store.detenerAlarma(alarma) }
+            } message: { alarma in
+                Text(store.formatHora(alarma.time))
+            }
         } else {
             VStack(spacing: 8) {
                 Text("🍅").font(.largeTitle)
@@ -63,9 +74,9 @@ private struct NowView: View {
     @Binding var page: Int
 
     var body: some View {
-        if let featured = store.featured {
-            ScrollView {
-                VStack(spacing: 10) {
+        ScrollView {
+            VStack(spacing: 10) {
+                if let featured = store.featured {
                     FeaturedPomodoro(item: featured)
                     if !featured.awaitingAdvance && !featured.nextPhaseText.isEmpty {
                         Text(featured.nextPhaseText)
@@ -76,11 +87,14 @@ private struct NowView: View {
                     if store.active.count > 1 {
                         ActivePomodorosList()
                     }
+                } else {
+                    IdleView(page: $page)
+                }
+                // Como en Inicio del iPhone y la web: los temporizadores debajo del pomodoro.
+                if !store.temporizadores.isEmpty {
+                    TemporizadoresList()
                 }
             }
-
-        } else {
-            IdleView(page: $page)
         }
     }
 }
@@ -216,32 +230,81 @@ private struct IdleView: View {
     @Binding var page: Int
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                ZStack {
-                    Circle().stroke(Color.fitRed.opacity(0.25), lineWidth: 8)
-                    Text("--:--")
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.secondary)
+        VStack(spacing: 8) {
+            ZStack {
+                Circle().stroke(Color.fitRed.opacity(0.25), lineWidth: 8)
+                Text("--:--")
+                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: 64, height: 64)
+            Text("Sin pomodoro activo")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            if let last = store.lastTodayPomodoro {
+                Button {
+                    Task { await store.start(last) }
+                } label: {
+                    Label("Reiniciar \"\(last.name)\"", systemImage: "arrow.clockwise")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
-                .frame(width: 64, height: 64)
-                Text("Sin pomodoro activo")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                if let last = store.lastTodayPomodoro {
-                    Button {
-                        Task { await store.start(last) }
-                    } label: {
-                        Label("Reiniciar \"\(last.name)\"", systemImage: "arrow.clockwise")
+                .tint(Color.fitRed)
+            }
+            Button("Iniciar uno") { page = 2 }
+                .tint(store.lastTodayPomodoro == nil ? Color.fitRed : Color.gray)
+        }
+    }
+}
+
+/// "Temporizadores activos", como en Inicio del iPhone: tiempo, estado y
+/// Pausar · Reiniciar · Detener en cada uno.
+private struct TemporizadoresList: View {
+    @EnvironmentObject var store: WatchStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Temporizadores activos")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ForEach(store.temporizadores) { item in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "hourglass")
+                            .foregroundStyle(Color.fitRed)
+                        Text(item.name)
+                            .font(.footnote.weight(.semibold))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.7)
                     }
-                    .tint(Color.fitRed)
+                    HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(clock(item.remaining))
+                                .font(.footnote.weight(.semibold))
+                                .monospacedDigit()
+                            Text(item.isPaused ? "Pausado" : "En marcha")
+                                .font(.caption2)
+                                .foregroundStyle(item.isPaused ? Color.orange : Color.fitGreen)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        Spacer(minLength: 0)
+                        RoundControl(systemName: item.isPaused ? "play.fill" : "pause.fill", color: .yellow,
+                                     label: item.isPaused ? "Reanudar" : "Pausar", size: 30) {
+                            Task { await store.togglePause(item) }
+                        }
+                        RoundControl(systemName: "arrow.clockwise", color: .white, label: "Reiniciar", size: 30) {
+                            Task { await store.restart(item) }
+                        }
+                        RoundControl(systemName: "stop.fill", color: .fitRed, label: "Detener", size: 30) {
+                            Task { await store.stop(item) }
+                        }
+                    }
                 }
-                Button("Iniciar uno") { page = 2 }
-                    .tint(store.lastTodayPomodoro == nil ? Color.fitRed : Color.gray)
+                .padding(10)
+                .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -260,6 +323,15 @@ private struct TodayView: View {
     }
 
     var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                ring
+                HistorialHoy()
+            }
+        }
+    }
+
+    private var ring: some View {
         VStack(spacing: 4) {
             Text("Foco de hoy")
                 .font(.caption.weight(.semibold))
@@ -287,6 +359,58 @@ private struct TodayView: View {
         .padding(.horizontal, 6)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Tiempo en foco hoy: \(minutos) de \(meta) minutos. \(detalle)")
+    }
+}
+
+/// "Historial de hoy", como en Inicio del iPhone: las últimas sesiones con
+/// hora, duración y estado.
+private struct HistorialHoy: View {
+    @EnvironmentObject var store: WatchStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Historial de hoy")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if store.historialHoy.isEmpty {
+                Text("Ningún pomodoro hoy.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(store.historialHoy) { sesion in
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(sesion.name)
+                            .font(.footnote.weight(.semibold))
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(sesion.stateLabel)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(estadoColor(sesion.state))
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    Text("\(store.formatHora(sesion.timeLabel)) · \(sesion.durationLabel)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 10)
+                .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Mismos colores que el iPhone: completado verde, cancelado rojo, otro naranja.
+    private func estadoColor(_ state: String) -> Color {
+        switch state {
+        case "completed": return .fitGreen
+        case "cancelled": return .fitRed
+        default: return .orange
+        }
     }
 }
 
@@ -325,31 +449,40 @@ private struct StartView: View {
     }
 }
 
+/// "Próximas alarmas", como en Inicio del iPhone, con el formato de hora de
+/// Ajustes. Cuando una suena, sale el aviso con "Detener alarma".
 private struct AlarmView: View {
     @EnvironmentObject var store: WatchStore
 
     var body: some View {
-        VStack(spacing: 6) {
-            ZStack {
-                Circle().stroke(Color.fitRed.opacity(0.25), lineWidth: 8)
-                Image(systemName: "alarm.fill")
-                    .font(.system(size: 22, weight: .semibold))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Próximas alarmas", systemImage: "alarm.fill")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.fitRed)
-            }
-            .frame(width: 56, height: 56)
-            if let alarma = store.nextAlarma {
-                Text(alarma.name).font(.headline).lineLimit(1)
-                Text(alarma.time)
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.fitRed)
-                    .monospacedDigit()
-            } else {
-                Text("Sin alarmas próximas")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            if let error = store.errorMessage {
-                Text(error).font(.caption2).foregroundStyle(Color.fitRed)
+                if store.alarmas.isEmpty {
+                    Text("Ninguna programada.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(store.alarmas) { alarma in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(store.formatHora(alarma.time))
+                            .font(.system(size: 24, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                        Text(alarma.name)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+                    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                if let error = store.errorMessage {
+                    Text(error).font(.caption2).foregroundStyle(Color.fitRed)
+                }
             }
         }
     }
