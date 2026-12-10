@@ -2,22 +2,34 @@
 //  WatchTheme.swift
 //  TomatitoWatch
 //
-//  Estilo de la app Fitness/Actividad de Apple Watch: fondo negro, anillos
-//  concéntricos, colores vivos y números grandes en tipografía redondeada.
+//  Colores de la web (03-tomatito-dashboard.php) sobre el fondo negro del
+//  reloj: anillos, números grandes y tipografía redondeada.
 //
 
 import SwiftUI
 
 extension Color {
-    /// Rojo-rosa vivo del anillo "Mover"; color de marca.
-    static let fitRed = Color(red: 0.98, green: 0.07, blue: 0.31)
-    /// Verde lima del anillo "Ejercicio".
-    static let fitGreen = Color(red: 0.57, green: 0.91, blue: 0.16)
-    /// Cian del anillo "Pararse".
-    static let fitCyan = Color(red: 0.12, green: 0.92, blue: 0.94)
+    private init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255,
+                  green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255)
+    }
+
+    /// Rojo tomate de la web (#ff4d4d): marca, tiempo y todas las fases.
+    static let tomate = Color(hex: 0xFF4D4D)
+    /// Verde de la web (#2ecc71): completado, "En marcha", Reiniciar y avanzar de fase.
+    static let exito = Color(hex: 0x2ECC71)
+    /// Ámbar de la web (#f59e0b): pausado y Pausar/Reanudar.
+    static let pausa = Color(hex: 0xF59E0B)
+    /// Rojo del botón Detener de la web (#ef4444).
+    static let detener = Color(hex: 0xEF4444)
+    /// Rojo de "Cancelado" en el historial de la web (#e74c3c).
+    static let cancelado = Color(hex: 0xE74C3C)
+    /// Dorado de la estrella ⭐ del pomodoro principal en la web (#f5b942).
+    static let principal = Color(hex: 0xF5B942)
 }
 
-/// Anillos concéntricos como los de Actividad; progreso 0…1.
+/// Anillos concéntricos; progreso 0…1.
 struct ActivityRings: View {
     struct Ring { var progress: Double; var color: Color }
     var rings: [Ring]
@@ -42,7 +54,7 @@ struct ActivityRings: View {
     }
 }
 
-/// Botón redondo de color, como los controles de un entrenamiento.
+/// Botón redondo de color; cada acción con el color de su botón en la web.
 struct RoundControl: View {
     var systemName: String
     var color: Color

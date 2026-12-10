@@ -2,23 +2,14 @@
 //  WatchRootView.swift
 //  TomatitoWatch
 //
-//  Cuatro páginas verticales: Ahora / Hoy / Iniciar / Alarmas, con el estilo de
-//  Fitness: fondo negro, anillos y cifras grandes de colores.
+//  Cuatro páginas verticales: Ahora / Hoy / Iniciar / Alarmas, con los colores
+//  de la web sobre fondo negro: anillos y cifras grandes.
 //
 
 import SwiftUI
 
 private func clock(_ seconds: Int) -> String {
     String(format: "%02d:%02d", max(0, seconds) / 60, max(0, seconds) % 60)
-}
-
-/// Color de cada fase: trabajo en rojo, descansos en verde y cian.
-private func phaseColor(_ phase: String) -> Color {
-    switch phase {
-    case "short_break": return .fitGreen
-    case "long_break": return .fitCyan
-    default: return .fitRed
-    }
 }
 
 struct WatchRootView: View {
@@ -42,7 +33,7 @@ struct WatchRootView: View {
             }
             .tabViewStyle(.verticalPage)
             .fontDesign(.rounded)
-            .tint(Color.fitRed)
+            .tint(Color.tomate)
             // Alarma sonando: como en el iPhone, solo se cierra con "Detener alarma"
             // (o si la detienen en la web o el iPhone).
             .alert(
@@ -104,14 +95,14 @@ private struct FeaturedPomodoro: View {
     var item: WatchActive
 
     var body: some View {
-        let color = phaseColor(item.phase)
+        let color = Color.tomate
         VStack(spacing: 4) {
             ZStack {
                 ActivityRings(rings: [.init(progress: item.progress, color: color)], lineWidth: 10)
                 VStack(spacing: 0) {
                     Text(item.isPaused ? "Pausado" : item.phaseLabel)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(item.isPaused ? Color.orange : color)
+                        .foregroundStyle(item.isPaused ? Color.pausa : color)
                         // "Descanso corto" no cabe entero en lo alto del anillo.
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -148,7 +139,8 @@ private struct FeaturedPomodoro: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .tint(phaseColor(item.nextPhase))
+            // Verde como el botón de avanzar de fase de la web.
+            .tint(Color.exito)
         } else if item.remaining == 0 && !item.isPaused {
             HStack(spacing: 6) {
                 ProgressView().frame(width: 16, height: 16)
@@ -160,14 +152,14 @@ private struct FeaturedPomodoro: View {
         } else {
             // Mismo orden que la web y el iPhone: Pausar · Detener · Reiniciar.
             HStack(spacing: 10) {
-                RoundControl(systemName: item.isPaused ? "play.fill" : "pause.fill", color: .yellow,
+                RoundControl(systemName: item.isPaused ? "play.fill" : "pause.fill", color: .pausa,
                              label: item.isPaused ? "Reanudar" : "Pausar") {
                     Task { await store.togglePause(item) }
                 }
-                RoundControl(systemName: "stop.fill", color: .fitRed, label: "Detener") {
+                RoundControl(systemName: "stop.fill", color: .detener, label: "Detener") {
                     Task { await store.stop(item) }
                 }
-                RoundControl(systemName: "arrow.clockwise", color: .white, label: "Reiniciar") {
+                RoundControl(systemName: "arrow.clockwise", color: .exito, label: "Reiniciar") {
                     Task { await store.restart(item) }
                 }
             }
@@ -192,7 +184,7 @@ private struct ActivePomodorosList: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: isPrincipal ? "star.fill" : "star")
-                            .foregroundStyle(isPrincipal ? Color.yellow : Color.secondary)
+                            .foregroundStyle(isPrincipal ? Color.principal : Color.secondary)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.name)
                                 .font(.footnote.weight(.semibold))
@@ -207,7 +199,7 @@ private struct ActivePomodorosList: View {
                                     .fixedSize()
                             }
                             .font(.caption2)
-                            .foregroundStyle(item.isPaused ? Color.orange : phaseColor(item.phase))
+                            .foregroundStyle(item.isPaused ? Color.pausa : Color.tomate)
                         }
                         Spacer(minLength: 0)
                     }
@@ -232,7 +224,7 @@ private struct IdleView: View {
     var body: some View {
         VStack(spacing: 8) {
             ZStack {
-                Circle().stroke(Color.fitRed.opacity(0.25), lineWidth: 8)
+                Circle().stroke(Color.tomate.opacity(0.25), lineWidth: 8)
                 Text("--:--")
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
@@ -249,10 +241,10 @@ private struct IdleView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                .tint(Color.fitRed)
+                .tint(Color.tomate)
             }
             Button("Iniciar uno") { page = 2 }
-                .tint(store.lastTodayPomodoro == nil ? Color.fitRed : Color.gray)
+                .tint(store.lastTodayPomodoro == nil ? Color.tomate : Color.gray)
         }
     }
 }
@@ -271,7 +263,7 @@ private struct TemporizadoresList: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Image(systemName: "hourglass")
-                            .foregroundStyle(Color.fitRed)
+                            .foregroundStyle(Color.tomate)
                         Text(item.name)
                             .font(.footnote.weight(.semibold))
                             .lineLimit(1)
@@ -283,19 +275,19 @@ private struct TemporizadoresList: View {
                                 .monospacedDigit()
                             Text(item.isPaused ? "Pausado" : "En marcha")
                                 .font(.caption2)
-                                .foregroundStyle(item.isPaused ? Color.orange : Color.fitGreen)
+                                .foregroundStyle(item.isPaused ? Color.pausa : Color.exito)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
                         Spacer(minLength: 0)
-                        RoundControl(systemName: item.isPaused ? "play.fill" : "pause.fill", color: .yellow,
+                        RoundControl(systemName: item.isPaused ? "play.fill" : "pause.fill", color: .pausa,
                                      label: item.isPaused ? "Reanudar" : "Pausar", size: 30) {
                             Task { await store.togglePause(item) }
                         }
-                        RoundControl(systemName: "arrow.clockwise", color: .white, label: "Reiniciar", size: 30) {
+                        RoundControl(systemName: "arrow.clockwise", color: .exito, label: "Reiniciar", size: 30) {
                             Task { await store.restart(item) }
                         }
-                        RoundControl(systemName: "stop.fill", color: .fitRed, label: "Detener", size: 30) {
+                        RoundControl(systemName: "stop.fill", color: .detener, label: "Detener", size: 30) {
                             Task { await store.stop(item) }
                         }
                     }
@@ -337,7 +329,7 @@ private struct TodayView: View {
                 .font(.caption.weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
             ZStack {
-                ActivityRings(rings: [.init(progress: Double(minutos) / Double(meta), color: .fitRed)], lineWidth: 14)
+                ActivityRings(rings: [.init(progress: Double(minutos) / Double(meta), color: .tomate)], lineWidth: 14)
                 VStack(spacing: -2) {
                     Text("\(minutos)")
                         .font(.system(size: 34, weight: .semibold, design: .rounded))
@@ -346,7 +338,7 @@ private struct TodayView: View {
                         .minimumScaleFactor(0.6)
                     Text("MIN").font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(Color.fitRed)
+                .foregroundStyle(Color.tomate)
                 .padding(.horizontal, 22)
             }
             .frame(width: 116, height: 116)
@@ -354,7 +346,7 @@ private struct TodayView: View {
                 .font(.footnote.weight(.semibold))
             Text(detalle)
                 .font(.caption2)
-                .foregroundStyle(minutos >= meta ? Color.fitGreen : Color.secondary)
+                .foregroundStyle(minutos >= meta ? Color.exito : Color.secondary)
         }
         .padding(.horizontal, 6)
         .accessibilityElement(children: .combine)
@@ -404,12 +396,12 @@ private struct HistorialHoy: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Mismos colores que el iPhone: completado verde, cancelado rojo, otro naranja.
+    /// Colores del historial de la web: completado verde, cancelado rojo, otro ámbar.
     private func estadoColor(_ state: String) -> Color {
         switch state {
-        case "completed": return .fitGreen
-        case "cancelled": return .fitRed
-        default: return .orange
+        case "completed": return .exito
+        case "cancelled": return .cancelado
+        default: return .pausa
         }
     }
 }
@@ -433,7 +425,7 @@ private struct StartView: View {
                     HStack(spacing: 10) {
                         Text("🍅")
                             .frame(width: 34, height: 34)
-                            .background(Color.fitRed.opacity(0.25), in: Circle())
+                            .background(Color.tomate.opacity(0.25), in: Circle())
                         VStack(alignment: .leading, spacing: 1) {
                             Text(pomodoro.name).font(.headline).lineLimit(1)
                             Text("\(pomodoro.work) / \(pomodoro.shortBreak) / \(pomodoro.longBreak) min")
@@ -459,7 +451,7 @@ private struct AlarmView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Próximas alarmas", systemImage: "alarm.fill")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.fitRed)
+                    .foregroundStyle(Color.tomate)
                 if store.alarmas.isEmpty {
                     Text("Ninguna programada.")
                         .font(.footnote)
@@ -481,7 +473,7 @@ private struct AlarmView: View {
                     .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 if let error = store.errorMessage {
-                    Text(error).font(.caption2).foregroundStyle(Color.fitRed)
+                    Text(error).font(.caption2).foregroundStyle(Color.tomate)
                 }
             }
         }
