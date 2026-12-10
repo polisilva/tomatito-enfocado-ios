@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7A7C0000000000000000E5A1 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7A7C0000000000000000E5A2 /* Localizable.strings */; };
 		7E3A91C45D2B8F06A1C4EA05 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7E3A91C45D2B8F06A1C4EA04 /* Localizable.strings */; };
 		E6777C4330494BA700C4512F /* TomatitoEnfocadoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6777C4230494BA700C4512F /* TomatitoEnfocadoApp.swift */; };
 		E6777C4530494BA700C4512F /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6777C4430494BA700C4512F /* ContentView.swift */; };
@@ -53,6 +54,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		7A7C0000000000000000E5A3 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
 		7E3A91C45D2B8F06A1C4EA03 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
 		E6777C3F30494BA700C4512F /* TomatitoEnfocado.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TomatitoEnfocado.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E6777C4230494BA700C4512F /* TomatitoEnfocadoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TomatitoEnfocadoApp.swift; sourceTree = "<group>"; };
@@ -187,6 +189,7 @@
 				7A7C00000000000000000003 /* WatchRootView.swift */,
 				7A7C000000000000000000F5 /* WatchTheme.swift */,
 				7A7C00000000000000000004 /* Assets.xcassets */,
+				7A7C0000000000000000E5A2 /* Localizable.strings */,
 			);
 			path = TomatitoWatch;
 			sourceTree = "<group>";
@@ -316,6 +319,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7A7C00000000000000000013 /* Assets.xcassets in Resources */,
+				7A7C0000000000000000E5A1 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -380,6 +384,14 @@
 			isa = PBXVariantGroup;
 			children = (
 				7E3A91C45D2B8F06A1C4EA03 /* es */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		7A7C0000000000000000E5A2 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				7A7C0000000000000000E5A3 /* es */,
 			);
 			name = Localizable.strings;
 			sourceTree = "<group>";

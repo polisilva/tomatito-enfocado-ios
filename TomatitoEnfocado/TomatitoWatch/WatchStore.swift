@@ -400,8 +400,25 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             lastSync = Date()
             syncNotifications()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = Self.mensajeError(error)
             NSLog("TomatitoWatch refresh error: \(error.localizedDescription)")
+        }
+    }
+
+    /// Los errores de red los escribe el sistema en el idioma del reloj, no en
+    /// el de la app: aquí salen siempre en español, con las palabras de la web
+    /// ("Error de conexión"). Los de APIError ya vienen en español.
+    static func mensajeError(_ error: Error) -> String {
+        guard let urlError = error as? URLError else { return error.localizedDescription }
+        switch urlError.code {
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff:
+            return "Error de conexión: sin internet."
+        case .timedOut:
+            return "Error de conexión: el servidor no responde."
+        case .cancelled:
+            return "Conexión cancelada."
+        default:
+            return "Error de conexión con el servidor."
         }
     }
 
