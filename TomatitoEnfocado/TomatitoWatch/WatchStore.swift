@@ -241,6 +241,9 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     private var lastSync = Date.distantPast
     /// Evita pedir dos veces la fase siguiente (o reiniciar dos veces) el mismo timer.
     private var advancing: Set<Int> = []
+    /// Pomodoros parados o completados desde aquí hace poco: una actualización
+    /// que salió antes de pararlos no debe volver a ponerlos en pantalla.
+    private var recienDetenidos: [Int: Date] = [:]
     /// Temporizadores que ya llegaron a cero y se pararon desde aquí, para que
     /// una actualización que llegue antes que el /stop no los vuelva a poner.
     private var temporizadoresTerminados: Set<Int> = []
@@ -360,7 +363,8 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             pomodoros = try await pomodorosRequest
             let status = try await activeRequest
             let previous = Dictionary(active.map { ($0.timerId, $0) }, uniquingKeysWith: { first, _ in first })
-            active = status.map { status in
+            recienDetenidos = recienDetenidos.filter { Date().timeIntervalSince($0.value) < 30 }
+            active = status.filter { recienDetenidos[$0.timerId] == nil }.map { status in
                 var item = WatchActive(status: status)
                 // Mientras la fase siga en cero se conserva lo ya hecho con ella
                 // (aviso, espera del toque), para no repetirlo en cada actualización.
@@ -486,6 +490,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     func restart(_ item: WatchActive) async {
         guard let client, advancing.insert(item.timerId).inserted else { return }
         defer { advancing.remove(item.timerId) }
+        recienDetenidos[item.timerId] = Date()
         _ = try? await client.requestRaw("pomodoros/\(item.pomodoroId)/stop", method: "POST")
         if let result: StartResult = try? await client.request("pomodoros/\(item.pomodoroId)/start", method: "POST"),
            let index = active.firstIndex(where: { $0.timerId == item.timerId }) {
@@ -512,6 +517,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
 
     func stop(_ item: WatchActive) async {
         guard let client else { return }
+        recienDetenidos[item.timerId] = Date()
         active.removeAll { $0.timerId == item.timerId }
         syncNotifications()
         _ = try? await client.requestRaw("pomodoros/\(item.pomodoroId)/stop", method: "POST")
@@ -537,6 +543,17 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             let current = status.first { $0.timerId == item.timerId }
             if current == nil || current?.phase != item.phase || (current?.remaining ?? 0) > 0 {
                 await refresh()
+                // El reloj cuenta por su cuenta y puede ir un segundo por delante del
+                // servidor: si este aún decía "falta 1 s" y ahora la fase sigue en cero,
+                // se vuelve a intentar enseguida. Si no, se quedaba para siempre en
+                // "Avanzando de fase…" (el fin de fase ya constaba como atendido).
+                if let again = active.first(where: { $0.timerId == item.timerId }),
+                   again.phase == item.phase, again.remaining == 0, !again.isPaused {
+                    Task {
+                        try? await Task.sleep(nanoseconds: 1_500_000_000)
+                        await self.advancePhase(again)
+                    }
+                }
                 return
             }
         }
@@ -553,6 +570,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             let result: AdvanceResult = try await client.request("pomodoros/\(item.pomodoroId)/advance-phase", method: "POST")
             if result.isFinal {
                 _ = try? await client.requestRaw("complete?timer_id=\(item.timerId)", method: "POST")
+                recienDetenidos[item.timerId] = Date()
                 active.removeAll { $0.timerId == item.timerId }
                 WKInterfaceDevice.current().play(.success)
             } else if let index = active.firstIndex(where: { $0.timerId == item.timerId }) {
@@ -595,6 +613,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
 
     func stop(_ item: WatchTemporizador) async {
         guard let client else { return }
+        temporizadoresTerminados.insert(item.timerId)
         temporizadores.removeAll { $0.timerId == item.timerId }
         syncNotifications()
         _ = try? await client.requestRaw("temporizadores/\(item.timerId)/stop", method: "POST")
