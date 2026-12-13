@@ -244,6 +244,11 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     /// Pomodoros parados o completados desde aquí hace poco: una actualización
     /// que salió antes de pararlos no debe volver a ponerlos en pantalla.
     private var recienDetenidos: [Int: Date] = [:]
+    /// Sube cada vez que se empieza o se reinicia un pomodoro desde aquí: una
+    /// actualización pedida antes ya no vale para la lista de activos.
+    private var versionActivos = 0
+    /// Reinicios a medias (parado y todavía sin empezar de nuevo en el servidor).
+    private var reiniciosEnCurso = 0
     /// Temporizadores que ya llegaron a cero y se pararon desde aquí, para que
     /// una actualización que llegue antes que el /stop no los vuelva a poner.
     private var temporizadoresTerminados: Set<Int> = []
@@ -350,6 +355,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
         isLoading = true
         defer { isLoading = false }
         errorMessage = nil
+        let version = versionActivos
         do {
             async let pomodorosRequest: [Pomodoro] = client.request("pomodoros")
             async let activeRequest: [ActivePomodoroStatus] = client.request("pomodoros/active")
@@ -362,17 +368,21 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             async let temporizadoresRequest: TemporizadoresDashboard? = try? await client.requestFull("temporizadores/dashboard")
             pomodoros = try await pomodorosRequest
             let status = try await activeRequest
-            let previous = Dictionary(active.map { ($0.timerId, $0) }, uniquingKeysWith: { first, _ in first })
-            recienDetenidos = recienDetenidos.filter { Date().timeIntervalSince($0.value) < 30 }
-            active = status.filter { recienDetenidos[$0.timerId] == nil }.map { status in
-                var item = WatchActive(status: status)
-                // Mientras la fase siga en cero se conserva lo ya hecho con ella
-                // (aviso, espera del toque), para no repetirlo en cada actualización.
-                if let old = previous[item.timerId], old.phase == item.phase, item.remaining == 0 {
-                    item.awaitingAdvance = old.awaitingAdvance
-                    item.endHandled = old.endHandled
+            // Con un reinicio a medias el servidor no tiene ninguno en marcha: sin esto
+            // se veía "Sin pomodoro activo" unos segundos. Al terminar se vuelve a pedir.
+            if version == versionActivos && reiniciosEnCurso == 0 {
+                let previous = Dictionary(active.map { ($0.timerId, $0) }, uniquingKeysWith: { first, _ in first })
+                recienDetenidos = recienDetenidos.filter { Date().timeIntervalSince($0.value) < 30 }
+                active = status.filter { recienDetenidos[$0.timerId] == nil }.map { status in
+                    var item = WatchActive(status: status)
+                    // Mientras la fase siga en cero se conserva lo ya hecho con ella
+                    // (aviso, espera del toque), para no repetirlo en cada actualización.
+                    if let old = previous[item.timerId], old.phase == item.phase, item.remaining == 0 {
+                        item.awaitingAdvance = old.awaitingAdvance
+                        item.endHandled = old.endHandled
+                    }
+                    return item
                 }
-                return item
             }
             if let upcoming = await alarmasRequest {
                 alarmas = upcoming
@@ -479,6 +489,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
         // Se muestra al instante con lo que responde /start; la lista completa
         // se corrige en segundo plano.
         if let result: StartResult = try? await client.request("pomodoros/\(pomodoro.id)/start", method: "POST") {
+            versionActivos += 1
             active.insert(WatchActive(started: pomodoro, timerId: result.timerId, phase: result.phase, duration: result.duration), at: 0)
             syncNotifications()
         }
@@ -491,9 +502,12 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
         guard let client, advancing.insert(item.timerId).inserted else { return }
         defer { advancing.remove(item.timerId) }
         recienDetenidos[item.timerId] = Date()
+        reiniciosEnCurso += 1
         _ = try? await client.requestRaw("pomodoros/\(item.pomodoroId)/stop", method: "POST")
-        if let result: StartResult = try? await client.request("pomodoros/\(item.pomodoroId)/start", method: "POST"),
-           let index = active.firstIndex(where: { $0.timerId == item.timerId }) {
+        let result: StartResult? = try? await client.request("pomodoros/\(item.pomodoroId)/start", method: "POST")
+        reiniciosEnCurso -= 1
+        versionActivos += 1
+        if let result, let index = active.firstIndex(where: { $0.timerId == item.timerId }) {
             active[index] = WatchActive(
                 timerId: result.timerId, pomodoroId: item.pomodoroId, name: item.name,
                 phase: result.phase, phaseLabel: result.phase == "work" ? "Trabajo" : result.phase,
