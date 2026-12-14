@@ -37,6 +37,7 @@ struct AhoraMismoView: View {
     @EnvironmentObject var session: SessionStore
     @EnvironmentObject var activeTimer: ActiveTimerStore
     @EnvironmentObject var activeTemporizadores: ActiveTemporizadoresStore
+    @EnvironmentObject var alarmScheduler: AlarmScheduler
 
     @State private var upcomingAlarmas: [UpcomingAlarma] = []
     @State private var historial: [SesionHistorial] = []
@@ -245,7 +246,7 @@ struct AhoraMismoView: View {
                     .environmentObject(session)
             }
             .task { await loadCuenta() }
-            .task { await loadUpcomingAlarmas() }
+            .task(id: alarmScheduler.detenciones) { await loadUpcomingAlarmas() }
             .task { await loadHistorial() }
             .task { await loadPomodoros() }
             .sheet(isPresented: $showingCreate) {

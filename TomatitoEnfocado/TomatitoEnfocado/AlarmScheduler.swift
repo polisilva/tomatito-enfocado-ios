@@ -24,6 +24,9 @@ struct FiringAlarm: Identifiable {
 @MainActor
 final class AlarmScheduler: ObservableObject {
     @Published var firing: FiringAlarm?
+    /// Sube al detener una alarma, aquí o en otro dispositivo: las listas se vuelven
+    /// a pedir, porque una "Sin repetición" se quita al detenerla.
+    @Published private(set) var detenciones = 0
 
     private var client: APIClient?
     private var timer: Timer?
@@ -57,9 +60,17 @@ final class AlarmScheduler: ObservableObject {
         if firing?.key == alarm.key { firing = nil }
         // Avisa al servidor para que la web (y otros dispositivos) también la detengan.
         if let client {
-            Task { _ = try? await client.requestRaw("alarmas/\(alarm.alarmId)/detener", method: "POST") }
+            Task {
+                _ = try? await client.requestRaw("alarmas/\(alarm.alarmId)/detener", method: "POST")
+                await alarmaDetenida()
+            }
         }
         checkAgainSoon()
+    }
+
+    private func alarmaDetenida() async {
+        detenciones += 1
+        await syncNotifications()
     }
 
     /// Por si hay otra esperando su turno. Con un momento de por medio: si se
@@ -130,6 +141,7 @@ final class AlarmScheduler: ObservableObject {
                         SoundPlayer.stopAlarm()
                         firing = nil
                         checkAgainSoon()
+                        await alarmaDetenida()
                         return
                     }
                     continue

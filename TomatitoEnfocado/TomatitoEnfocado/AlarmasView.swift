@@ -10,6 +10,7 @@ import SwiftUI
 
 struct AlarmasView: View {
     @EnvironmentObject var session: SessionStore
+    @EnvironmentObject var alarmScheduler: AlarmScheduler
     @ObservedObject private var ajustes = AjustesStore.shared
 
     @State private var alarmas: [Alarma] = []
@@ -148,6 +149,10 @@ struct AlarmasView: View {
         }
         .task { await load() }
         .task { await resyncLoop() }
+        .onChange(of: alarmScheduler.detenciones) { _, _ in
+            version += 1
+            Task { try? await pedirLista() }
+        }
     }
 
     /// "A las 07:00 (mañana)" del servidor, con la hora en el formato elegido en Ajustes.
