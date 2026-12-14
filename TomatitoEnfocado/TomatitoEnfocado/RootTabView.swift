@@ -54,7 +54,9 @@ struct RootTabView: View {
     }()
     @State private var showingTimer = false
     @AppStorage(InicioPrefs.estiloKey) private var estilo = InicioEstilo.clasico.rawValue
+    @AppStorage(InicioPrefs.metaKey) private var meta = InicioPrefs.metaPorDefecto
     @EnvironmentObject private var activeTimer: ActiveTimerStore
+    @EnvironmentObject private var session: SessionStore
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -96,6 +98,10 @@ struct RootTabView: View {
             PomodoroDetailSheet()
         }
         .task { await resyncLoop() }
+        // Al abrir la app y cada vez que se cambia (en Inicio o en Ajustes).
+        .task(id: "\(estilo) \(meta)") {
+            await AjustesStore.shared.enviarInicio(estilo, meta: meta, client: session.client)
+        }
         // Al darle ▶ a un pomodoro se abre la pantalla del contador. En Inicio clásico
         // no hace falta: el cartón grande ya está ahí.
         .onChange(of: activeTimer.openTimerRequest) { _, _ in

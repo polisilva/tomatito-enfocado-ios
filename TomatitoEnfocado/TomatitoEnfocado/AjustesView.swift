@@ -72,6 +72,19 @@ final class AjustesStore: ObservableObject {
         ]
         _ = try? await client.requestRaw("ajustes", method: "POST", body: body)
     }
+
+    /// Guarda en la cuenta la pantalla de inicio elegida (Contador o Resumen) y la
+    /// meta diaria: el reloj las lee de ahí. Sin red se reintenta cada 15 s.
+    @MainActor
+    func enviarInicio(_ estilo: String, meta: Int, client: APIClient) async {
+        // Mientras se sigue tocando − / + no se manda cada número.
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        while !Task.isCancelled {
+            let body: [String: Any] = ["inicio_estilo": estilo, "meta_foco": meta]
+            if (try? await client.requestRaw("ajustes", method: "POST", body: body)) != nil { return }
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+        }
+    }
 }
 
 /// "14:30" → "2:30 PM" si el usuario eligió formato 12h (igual que la web).
