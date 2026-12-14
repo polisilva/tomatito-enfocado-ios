@@ -143,9 +143,12 @@ private struct TemporizadoresDashboard: Decodable {
     var data: [Entry]?
 }
 
-/// Lo que el reloj usa de GET /ajustes: el formato de hora.
-private struct AjustesHora: Decodable {
+/// Lo que el reloj usa de GET /ajustes: el formato de hora, la pantalla de inicio y la meta.
+private struct AjustesReloj: Decodable {
     var hora: String?
+    /// "clasico" (Contador) o "resumen", lo elegido en el iPhone.
+    var inicioEstilo: String?
+    @FlexibleOptionalInt var metaFoco: Int?
 }
 
 /// Un temporizador en marcha (o en pausa).
@@ -198,8 +201,12 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     @Published var todayMinutes = 0
     /// Formato de hora de Ajustes ("24h" o "12h"), el mismo de la web y el iPhone.
     @Published private(set) var hora = UserDefaults.standard.string(forKey: "hora") ?? "24h"
+    /// Pantalla de inicio elegida en el iPhone: con "Resumen" el reloj abre en el
+    /// anillo de "Foco de hoy" y el contador pasa a la segunda página.
+    @Published private(set) var inicioResumen = WatchStore.inicioResumenGuardado
+    static var inicioResumenGuardado: Bool { UserDefaults.standard.string(forKey: "inicioEstilo") == "resumen" }
     /// Meta diaria de foco (min): la de Ajustes del iPhone, que llega con la
-    /// sesión. Mismo valor por defecto que en el iPhone (InicioPrefs).
+    /// sesión o en GET /ajustes. Mismo valor por defecto que en el iPhone (InicioPrefs).
     @Published var goalMinutes = 100
     @Published var errorMessage: String?
     @Published var isLoading = false
@@ -267,7 +274,6 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     /// Vibraciones que quedan de la alarma que suena (una cada 4 s, 1 minuto).
     private var alarmaVibraciones = 0
     private var ticks = 0
-    private var nextAjustesFetch = Date.distantPast
 
     override init() {
         super.init()
@@ -329,10 +335,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
 
     private func apply(_ context: [String: Any]) {
         guard !context.isEmpty else { return }
-        if let goal = context[Self.goalKey] as? Int, goal > 0 {
-            goalMinutes = goal
-            UserDefaults.standard.set(goal, forKey: Self.goalKey)
-        }
+        guardarMeta(context[Self.goalKey] as? Int)
         if let baseURL = context["baseURL"] as? String,
            let username = context["username"] as? String,
            let password = context["appPassword"] as? String,
@@ -374,6 +377,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             async let principalRequest: PrincipalInfo? = try? await client.requestFull("principal")
             async let currentRequest: CurrentInfo? = try? await client.requestFull("current")
             async let temporizadoresRequest: TemporizadoresDashboard? = try? await client.requestFull("temporizadores/dashboard")
+            async let ajustesRequest: AjustesReloj? = try? await client.request("ajustes")
             let status = try await activeRequest
             // Con un reinicio a medias el servidor no tiene ninguno en marcha: sin esto
             // se veía "Sin pomodoro activo" unos segundos. Al terminar se vuelve a pedir.
@@ -408,6 +412,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             if let current = await currentRequest {
                 lastTodayId = current.lastToday?.id
             }
+            if let ajustes = await ajustesRequest { aplicarAjustes(ajustes) }
             syncNotifications()
             try await refreshListas(client)
             lastSync = Date()
@@ -436,12 +441,25 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             todayMinutes = today.summary.minutos
             historialHoy = today.data
         }
-        // El formato de hora casi nunca cambia: se pide cada 5 minutos.
-        if Date() >= nextAjustesFetch, let ajustes: AjustesHora = try? await client.request("ajustes"), let nueva = ajustes.hora {
+    }
+
+    private func guardarMeta(_ goal: Int?) {
+        guard let goal, goal > 0, goal != goalMinutes else { return }
+        goalMinutes = goal
+        UserDefaults.standard.set(goal, forKey: Self.goalKey)
+    }
+
+    /// Se guardan para abrir ya con ellos la próxima vez, antes de que responda la red.
+    private func aplicarAjustes(_ ajustes: AjustesReloj) {
+        if let nueva = ajustes.hora, nueva != hora {
             hora = nueva
             UserDefaults.standard.set(nueva, forKey: "hora")
-            nextAjustesFetch = Date().addingTimeInterval(300)
         }
+        if let estilo = ajustes.inicioEstilo, (estilo == "resumen") != inicioResumen {
+            UserDefaults.standard.set(estilo, forKey: "inicioEstilo")
+            inicioResumen = estilo == "resumen"
+        }
+        guardarMeta(ajustes.metaFoco)
     }
 
     /// Los errores de red los escribe el sistema en el idioma del reloj, no en

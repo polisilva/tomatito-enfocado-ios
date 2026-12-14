@@ -20,18 +20,30 @@ struct WatchRootView: View {
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-page"), i + 1 < args.count, let n = Int(args[i + 1]) { return n }
         #endif
-        return 0
+        return WatchStore.inicioResumenGuardado ? 1 : 0
     }()
 
     var body: some View {
         if store.isLoggedIn {
+            // La primera es la pantalla de inicio elegida en el iPhone: el contador o el
+            // Resumen. Los números de página no cambian, solo el orden.
             TabView(selection: $page) {
-                NowView(page: $page).tag(0)
-                TodayView().tag(1)
+                if store.inicioResumen {
+                    TodayView().tag(1)
+                    NowView(page: $page).tag(0)
+                } else {
+                    NowView(page: $page).tag(0)
+                    TodayView().tag(1)
+                }
                 StartView(page: $page).tag(2)
                 AlarmView().tag(3)
             }
             .tabViewStyle(.verticalPage)
+            .id(store.inicioResumen)
+            // Si la cambian con el reloj abierto en una de las dos, se pasa a la elegida.
+            .onChange(of: store.inicioResumen) { _, resumen in
+                if page < 2 { page = resumen ? 1 : 0 }
+            }
             .fontDesign(.rounded)
             .tint(Color.tomate)
             // Alarma sonando: como en el iPhone, solo se cierra con "Detener alarma"
