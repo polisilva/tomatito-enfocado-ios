@@ -46,14 +46,17 @@ struct ContentView: View {
             configureStores(loggedIn: isLoggedIn)
         }
         // Vigía de alarmas global: debe poder avisar sin importar qué aba esté abierta.
-        .alert(item: $alarmScheduler.firing) { firing in
-            Alert(
-                title: Text("⏰ \(firing.name)"),
-                message: Text(firing.time),
-                dismissButton: .default(Text("Detener alarma")) {
-                    alarmScheduler.stopFiring(firing)
-                }
-            )
+        // Se cierra con "Detener alarma" o cuando la detienen en la web o el reloj
+        // (con .alert(item:) el aviso se quedaba abierto en ese caso).
+        .alert(
+            alarmScheduler.firing.map { "⏰ \($0.name)" } ?? "",
+            isPresented: Binding(get: { alarmScheduler.firing != nil }, set: { _ in }),
+            presenting: alarmScheduler.firing
+        ) { firing in
+            // Sin role: .destructive, que añade un botón "Cancelar" (la alarma seguiría sonando).
+            Button("Detener alarma") { alarmScheduler.stopFiring(firing) }
+        } message: { firing in
+            Text(formatHora(firing.time))
         }
     }
 

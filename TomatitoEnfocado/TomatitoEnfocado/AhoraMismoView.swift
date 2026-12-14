@@ -165,7 +165,14 @@ struct AhoraMismoView: View {
                                 ForEach(Array(upcomingAlarmas.enumerated()), id: \.element.id) { index, alarma in
                                     if index > 0 { Divider().padding(.leading) }
                                     HStack {
-                                        Text(alarma.name).font(.subheadline)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(alarma.name).font(.subheadline)
+                                            if let dia = alarma.dayLabel, dia != "Hoy" {
+                                                Text(dia)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
                                         Spacer()
                                         Text(formatHora(alarma.time))
                                             .font(.subheadline)
@@ -404,7 +411,8 @@ struct AhoraMismoView: View {
 
     private func loadUpcomingAlarmas() async {
         do {
-            upcomingAlarmas = try await session.client.request("alarmas/upcoming")
+            let respuesta: UpcomingAlarmas = try await session.client.requestFull("alarmas/upcoming")
+            upcomingAlarmas = respuesta.proximas ?? respuesta.data ?? []
         } catch {
             // Silencioso: esta sección es solo un preview, no bloquea la pantalla.
         }

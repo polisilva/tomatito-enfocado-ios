@@ -342,11 +342,21 @@ struct AjustesInfo: Decodable {
 
 // MARK: - Alarmas
 
+/// La siguiente vez que suena una alarma, para "Próximas alarmas".
 struct UpcomingAlarma: Decodable, Identifiable {
     @FlexibleInt var id: Int
     var name: String
     var time: String
     var sound: String?
+    /// "Hoy", "Mañana", "Lunes"… o la fecha.
+    var dayLabel: String?
+}
+
+/// GET /alarmas/upcoming: `data` son las de hoy (las que hay que hacer sonar) y
+/// `proximas`, las 3 siguientes de cualquier día, para mostrarlas.
+struct UpcomingAlarmas: Decodable {
+    var data: [UpcomingAlarma]?
+    var proximas: [UpcomingAlarma]?
 }
 
 struct Alarma: Decodable, Identifiable {

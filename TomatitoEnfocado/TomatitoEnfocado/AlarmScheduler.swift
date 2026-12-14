@@ -48,9 +48,8 @@ final class AlarmScheduler: ObservableObject {
         }
     }
 
-    /// Recibe la alarma explícitamente: el .alert(item:) de SwiftUI pone
-    /// `firing` en nil ANTES de ejecutar la acción del botón, así que no se
-    /// puede leer de self.firing (antes salía sin parar el sonido).
+    /// Recibe la alarma explícitamente: no depende de lo que haya en `firing`
+    /// cuando se ejecuta la acción del botón.
     func stopFiring(_ alarm: FiringAlarm) {
         SoundPlayer.stopAlarm()
         stopped.insert(alarm.key)
@@ -59,6 +58,16 @@ final class AlarmScheduler: ObservableObject {
         // Avisa al servidor para que la web (y otros dispositivos) también la detengan.
         if let client {
             Task { _ = try? await client.requestRaw("alarmas/\(alarm.alarmId)/detener", method: "POST") }
+        }
+        checkAgainSoon()
+    }
+
+    /// Por si hay otra esperando su turno. Con un momento de por medio: si se
+    /// cambiara una por otra de golpe, el aviso se quedaría con el nombre anterior.
+    private func checkAgainSoon() {
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            await check()
         }
     }
 
@@ -120,6 +129,8 @@ final class AlarmScheduler: ObservableObject {
                     if firing?.key == key {
                         SoundPlayer.stopAlarm()
                         firing = nil
+                        checkAgainSoon()
+                        return
                     }
                     continue
                 }
@@ -127,6 +138,9 @@ final class AlarmScheduler: ObservableObject {
                 guard nowMinutes >= alarmMinutes else { continue }
                 if stopped.contains(key) { continue }
                 if let nextAt = nextReminderAt[key], now < nextAt { continue }
+                // Dos a la misma hora: de una en una. La otra suena al detener esta
+                // (antes la tapaba y no volvía a sonar hasta su recordatorio).
+                if let firing, firing.key != key { continue }
 
                 let reminderMinutes = max(1, alarma.reminderMinutes ?? 5)
                 nextReminderAt[key] = now.addingTimeInterval(TimeInterval(reminderMinutes * 60))
