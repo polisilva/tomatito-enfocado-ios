@@ -757,8 +757,13 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
         alarmaProximoAviso.removeValue(forKey: alarma.key)
         alarmaVibraciones = 0
         if firingAlarma?.key == alarma.key { firingAlarma = nil }
-        Task { _ = try? await client?.requestRaw("alarmas/\(alarma.alarmId)/detener", method: "POST") }
         checkAlarmasEnseguida()
+        Task {
+            _ = try? await client?.requestRaw("alarmas/\(alarma.alarmId)/detener", method: "POST")
+            // Si era "Sin repetición", el servidor la quita: que desaparezca ya de la lista.
+            versionAlarmas += 1
+            await refresh()
+        }
     }
 
     /// Por si hay otra esperando su turno. Con un momento de por medio: si se
