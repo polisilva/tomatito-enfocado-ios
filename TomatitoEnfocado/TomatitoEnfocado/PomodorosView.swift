@@ -49,6 +49,8 @@ struct PomodorosView: View {
     @State private var showingCreate = false
     @State private var editingPomodoro: Pomodoro?
     @State private var pendingDelete: Pomodoro?
+    /// Borrados desde aquí: una actualización pedida antes no debe volver a mostrarlos.
+    @State private var eliminados: Set<Int> = []
 
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -196,22 +198,32 @@ struct PomodorosView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            pomodoros = try await session.client.request("pomodoros")
+            try await pedirLista()
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
+    private func pedirLista() async throws {
+        let nuevos: [Pomodoro] = try await session.client.request("pomodoros")
+        pomodoros = nuevos.filter { !eliminados.contains($0.id) }
+    }
+
     private func delete(_ pomodoro: Pomodoro) {
+        eliminados.insert(pomodoro.id)
         pomodoros.removeAll { $0.id == pomodoro.id }
         Task { try? await session.client.requestRaw("pomodoros/\(pomodoro.id)", method: "DELETE") }
     }
 
-    /// Mientras la pestaña está visible, se contrasta con el servidor cada 15 s.
+    /// Mientras la pestaña está visible, se contrasta con el servidor cada 15 s: lo
+    /// que está en marcha y también la lista, para que lo creado, cambiado o borrado
+    /// en la web o en el reloj aparezca solo. Si falla, se queda la lista que había.
     private func resyncLoop() async {
         while !Task.isCancelled {
             await activeTimer.resyncFromServer()
             try? await Task.sleep(nanoseconds: 15_000_000_000)
+            guard !Task.isCancelled else { return }
+            try? await pedirLista()
         }
     }
 }

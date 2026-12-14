@@ -17,6 +17,10 @@ struct AlarmasView: View {
     @State private var errorMessage: String?
     @State private var showingCreate = false
     @State private var editingAlarma: Alarma?
+    /// Borrados desde aquí: una actualización pedida antes no debe volver a mostrarlos.
+    @State private var eliminados: Set<Int> = []
+    /// Sube al activar o desactivar una alarma: la respuesta pedida antes ya es vieja.
+    @State private var version = 0
 
     var body: some View {
         NavigationStack {
@@ -143,6 +147,7 @@ struct AlarmasView: View {
             }
         }
         .task { await load() }
+        .task { await resyncLoop() }
     }
 
     /// "A las 07:00 (mañana)" del servidor, con la hora en el formato elegido en Ajustes.
@@ -157,16 +162,35 @@ struct AlarmasView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            alarmas = try await session.client.request("alarmas")
-            NotificationManager.shared.syncAlarmas(alarmas)
+            try await pedirLista()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func pedirLista() async throws {
+        let pedida = version
+        let nuevas: [Alarma] = try await session.client.request("alarmas")
+        guard pedida == version else { return }
+        alarmas = nuevas.filter { !eliminados.contains($0.id) }
+        NotificationManager.shared.syncAlarmas(alarmas)
+    }
+
+    /// Con la pestaña abierta, la lista se vuelve a pedir cada 15 s: lo que se crea,
+    /// cambia o borra en la web o en el reloj aparece aquí solo. Si falla, se queda
+    /// la lista que había, sin avisar.
+    private func resyncLoop() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            guard !Task.isCancelled else { return }
+            try? await pedirLista()
         }
     }
 
     private func toggle(_ alarma: Alarma) async {
         do {
             try await session.client.requestRaw("alarmas/\(alarma.id)/toggle", method: "POST")
+            version += 1
             await load()
         } catch {
             errorMessage = error.localizedDescription
@@ -174,6 +198,7 @@ struct AlarmasView: View {
     }
 
     private func delete(_ alarma: Alarma) {
+        eliminados.insert(alarma.id)
         alarmas.removeAll { $0.id == alarma.id }
         Task {
             try? await session.client.requestRaw("alarmas/\(alarma.id)", method: "DELETE")

@@ -254,6 +254,7 @@ struct AhoraMismoView: View {
                 .environmentObject(session)
             }
             .task { await resyncLoop() }
+            .task { await resyncListasLoop() }
             // Al detener o terminar un pomodoro el servidor crea la sesión del
             // historial: se recarga para que aparezca sin esperar un refresh manual.
             .onChange(of: activeTimer.items.count) { _, _ in
@@ -417,6 +418,19 @@ struct AhoraMismoView: View {
             await activeTimer.resyncFromServer()
             await activeTemporizadores.resyncFromServer()
             try? await Task.sleep(nanoseconds: 15_000_000_000)
+        }
+    }
+
+    /// Lo mismo con las alarmas, los pomodoros guardados y el historial, para que
+    /// aparezca lo creado, cambiado o terminado en la web o en el reloj. Va aparte
+    /// para no retrasar lo que está en marcha.
+    private func resyncListasLoop() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            guard !Task.isCancelled else { return }
+            await loadUpcomingAlarmas()
+            await loadPomodoros()
+            await loadHistorial()
         }
     }
 

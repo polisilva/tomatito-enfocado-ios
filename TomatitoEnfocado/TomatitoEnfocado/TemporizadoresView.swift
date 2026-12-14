@@ -18,6 +18,8 @@ struct TemporizadoresView: View {
     @State private var errorMessage: String?
     @State private var showingCreate = false
     @State private var editingTemporizador: Temporizador?
+    /// Borrados desde aquí: una actualización pedida antes no debe volver a mostrarlos.
+    @State private var eliminados: Set<Int> = []
 
     var body: some View {
         NavigationStack {
@@ -157,6 +159,7 @@ struct TemporizadoresView: View {
             }
         }
         .task { await load() }
+        .task { await resyncLoop() }
     }
 
     private func load() async {
@@ -164,14 +167,31 @@ struct TemporizadoresView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            temporizadores = try await session.client.request("temporizadores")
+            try await pedirLista()
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
+    private func pedirLista() async throws {
+        let nuevos: [Temporizador] = try await session.client.request("temporizadores")
+        temporizadores = nuevos.filter { !eliminados.contains($0.id) }
+    }
+
+    /// Con la pestaña abierta, la lista se vuelve a pedir cada 15 s: lo que se crea,
+    /// cambia o borra en la web o en el reloj aparece aquí solo. Si falla, se queda
+    /// la lista que había, sin avisar.
+    private func resyncLoop() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            guard !Task.isCancelled else { return }
+            try? await pedirLista()
+        }
+    }
+
     private func delete(at offsets: IndexSet) {
         let idsToDelete = offsets.map { temporizadores[$0].id }
+        eliminados.formUnion(idsToDelete)
         temporizadores.remove(atOffsets: offsets)
         Task {
             for id in idsToDelete {
@@ -181,6 +201,7 @@ struct TemporizadoresView: View {
     }
 
     private func delete(_ temporizador: Temporizador) {
+        eliminados.insert(temporizador.id)
         temporizadores.removeAll { $0.id == temporizador.id }
         Task {
             try? await session.client.requestRaw("temporizadores/\(temporizador.id)", method: "DELETE")
