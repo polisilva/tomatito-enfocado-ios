@@ -67,6 +67,11 @@ private struct NowView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
+                // Si solo hay temporizadores en marcha, van primero: en el reloj quedarían
+                // escondidos debajo de "Sin pomodoro activo".
+                if store.featured == nil && !store.temporizadores.isEmpty {
+                    TemporizadoresList()
+                }
                 if let featured = store.featured {
                     FeaturedPomodoro(item: featured)
                     if !featured.awaitingAdvance && !featured.nextPhaseText.isEmpty {
@@ -82,7 +87,7 @@ private struct NowView: View {
                     IdleView(page: $page)
                 }
                 // Como en Inicio del iPhone y la web: los temporizadores debajo del pomodoro.
-                if !store.temporizadores.isEmpty {
+                if store.featured != nil && !store.temporizadores.isEmpty {
                     TemporizadoresList()
                 }
             }
@@ -406,68 +411,114 @@ private struct HistorialHoy: View {
     }
 }
 
+/// "Iniciar": los pomodoros y los temporizadores guardados, los mismos que en la
+/// web y el iPhone, se hayan creado donde se hayan creado.
 private struct StartView: View {
     @EnvironmentObject var store: WatchStore
     @Binding var page: Int
 
     var body: some View {
         List {
-            if store.pomodoros.isEmpty {
-                Text(store.isLoading ? "Cargando…" : "Sin pomodoros guardados.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(store.pomodoros) { pomodoro in
-                Button {
-                    page = 0
-                    Task { await store.start(pomodoro) }
-                } label: {
-                    HStack(spacing: 10) {
+            Section("Pomodoros") {
+                if store.pomodoros.isEmpty {
+                    vacio("Sin pomodoros guardados.")
+                }
+                ForEach(store.pomodoros) { pomodoro in
+                    fila(nombre: pomodoro.name,
+                         detalle: "\(pomodoro.work) / \(pomodoro.shortBreak) / \(pomodoro.longBreak) min") {
                         Text("🍅")
-                            .frame(width: 34, height: 34)
-                            .background(Color.tomate.opacity(0.25), in: Circle())
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(pomodoro.name).font(.headline).lineLimit(1)
-                            Text("\(pomodoro.work) / \(pomodoro.shortBreak) / \(pomodoro.longBreak) min")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+                    } iniciar: {
+                        await store.start(pomodoro)
                     }
                 }
-                .listRowBackground(Color.white.opacity(0.12).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)))
+            }
+            Section("Temporizadores") {
+                if store.temporizadoresGuardados.isEmpty {
+                    vacio("Sin temporizadores guardados.")
+                }
+                ForEach(store.temporizadoresGuardados) { temporizador in
+                    fila(nombre: temporizador.name,
+                         detalle: temporizador.durationLabel ?? "\(temporizador.duration) s") {
+                        Image(systemName: "hourglass").foregroundStyle(Color.tomate)
+                    } iniciar: {
+                        await store.start(temporizador)
+                    }
+                }
             }
         }
         .navigationTitle("Iniciar")
     }
+
+    private func vacio(_ texto: String) -> some View {
+        Text(store.isLoading ? "Cargando…" : texto)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+    }
+
+    /// Una fila con su icono; al tocarla se inicia y se vuelve a "Ahora".
+    private func fila(nombre: String, detalle: String, @ViewBuilder icono: () -> some View,
+                      iniciar: @escaping () async -> Void) -> some View {
+        let icono = icono()
+        return Button {
+            page = 0
+            Task { await iniciar() }
+        } label: {
+            HStack(spacing: 10) {
+                icono
+                    .frame(width: 34, height: 34)
+                    .background(Color.tomate.opacity(0.25), in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(nombre).font(.headline).lineLimit(1)
+                    Text(detalle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .listRowBackground(Color.white.opacity(0.12).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)))
+    }
 }
 
-/// "Próximas alarmas", como en Inicio del iPhone, con el formato de hora de
-/// Ajustes. Cuando una suena, sale el aviso con "Detener alarma".
+/// Todas las alarmas, como la pestaña Alarmas del iPhone: hora (con el formato de
+/// Ajustes), nombre, repetición e interruptor. Cuando una suena, sale el aviso
+/// con "Detener alarma".
 private struct AlarmView: View {
     @EnvironmentObject var store: WatchStore
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Próximas alarmas", systemImage: "alarm.fill")
+                Label("Alarmas", systemImage: "alarm.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.tomate)
                 if store.alarmas.isEmpty {
-                    Text("Ninguna programada.")
+                    Text(store.isLoading ? "Cargando…" : "Todavía no has creado ninguna alarma.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(store.alarmas) { alarma in
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(store.formatHora(alarma.time))
-                            .font(.system(size: 24, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                        Text(alarma.name)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    Toggle(isOn: Binding(
+                        get: { alarma.isOn },
+                        set: { _ in Task { await store.toggle(alarma) } }
+                    )) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            // "07:00:00" → "07:00" o "7:00 AM"
+                            Text(store.formatHora(String(alarma.time.prefix(5))))
+                                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Text(alarma.name)
+                                .font(.footnote)
+                                .lineLimit(1)
+                            Text(alarma.repeatLabel ?? "")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .opacity(alarma.isOn ? 1 : 0.5)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .tint(Color.exito)
                     .padding(.vertical, 6)
                     .padding(.horizontal, 10)
                     .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

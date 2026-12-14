@@ -2,8 +2,8 @@
 //  WatchStore.swift
 //  TomatitoWatch
 //
-//  Estado del reloj: pomodoros guardados, los que están en marcha y la próxima
-//  alarma. El servidor es la fuente de verdad; el reloj cuenta en local entre
+//  Estado del reloj: pomodoros, temporizadores y alarmas guardados (los mismos que
+//  en la web y el iPhone) y los que están en marcha. El servidor es la fuente de verdad; el reloj cuenta en local entre
 //  actualizaciones y, como la web, es quien pide la fase siguiente al llegar a
 //  cero (el servidor no cambia de fase solo).
 //
@@ -183,9 +183,14 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     @Published var isLoggedIn = false
     @Published var pomodoros: [Pomodoro] = []
     @Published var active: [WatchActive] = []
+    /// Temporizadores en marcha.
     @Published var temporizadores: [WatchTemporizador] = []
-    /// Próximas alarmas (hasta 3, como devuelve el servidor).
-    @Published var alarmas: [WatchAlarma] = []
+    /// Temporizadores guardados, los mismos que en la web y el iPhone.
+    @Published var temporizadoresGuardados: [Temporizador] = []
+    /// Todas las alarmas, activadas o no, como en la pestaña Alarmas del iPhone.
+    @Published var alarmas: [Alarma] = []
+    /// Las que pueden sonar hoy (GET /alarmas/upcoming: hasta 3).
+    private var proximasAlarmas: [WatchAlarma] = []
     /// La alarma que está sonando; la tela muestra "Detener alarma".
     @Published var firingAlarma: FiringAlarma?
     /// Últimas sesiones de hoy, como "Historial de hoy" en el iPhone.
@@ -249,6 +254,9 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     private var versionActivos = 0
     /// Reinicios a medias (parado y todavía sin empezar de nuevo en el servidor).
     private var reiniciosEnCurso = 0
+    /// Lo mismo para los temporizadores en marcha y para la lista de alarmas.
+    private var versionTemporizadores = 0
+    private var versionAlarmas = 0
     /// Temporizadores que ya llegaron a cero y se pararon desde aquí, para que
     /// una actualización que llegue antes que el /stop no los vuelva a poner.
     private var temporizadoresTerminados: Set<Int> = []
@@ -341,7 +349,9 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             pomodoros = []
             active = []
             temporizadores = []
+            temporizadoresGuardados = []
             alarmas = []
+            proximasAlarmas = []
             firingAlarma = nil
             historialHoy = []
             syncNotifications()
@@ -356,17 +366,14 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
         defer { isLoading = false }
         errorMessage = nil
         let version = versionActivos
+        let versionTemp = versionTemporizadores
         do {
-            async let pomodorosRequest: [Pomodoro] = client.request("pomodoros")
+            // Primero lo que está en marcha, para que se vea cuanto antes; después las listas.
             async let activeRequest: [ActivePomodoroStatus] = client.request("pomodoros/active")
-            async let alarmasRequest: [WatchAlarma]? = try? await client.request("alarmas/upcoming")
-            let day = Self.isoDay.string(from: Date())
-            // Las 4 últimas sesiones de hoy, como el "Historial de hoy" del iPhone.
-            async let todayRequest: HistorialPage? = try? await client.requestFull("history-sesiones?date_from=\(day)&date_to=\(day)&per_page=4")
+            async let proximasRequest: [WatchAlarma]? = try? await client.request("alarmas/upcoming")
             async let principalRequest: PrincipalInfo? = try? await client.requestFull("principal")
             async let currentRequest: CurrentInfo? = try? await client.requestFull("current")
             async let temporizadoresRequest: TemporizadoresDashboard? = try? await client.requestFull("temporizadores/dashboard")
-            pomodoros = try await pomodorosRequest
             let status = try await activeRequest
             // Con un reinicio a medias el servidor no tiene ninguno en marcha: sin esto
             // se veía "Sin pomodoro activo" unos segundos. Al terminar se vuelve a pedir.
@@ -384,26 +391,16 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
                     return item
                 }
             }
-            if let upcoming = await alarmasRequest {
-                alarmas = upcoming
+            if let upcoming = await proximasRequest {
+                proximasAlarmas = upcoming
                 checkAlarmas()
             }
-            if let today = await todayRequest {
-                todayMinutes = today.summary.minutos
-                historialHoy = today.data
-            }
-            if let dashboard = await temporizadoresRequest {
+            if let dashboard = await temporizadoresRequest, versionTemp == versionTemporizadores {
                 let running = dashboard.mode == "running" ? (dashboard.data ?? []) : []
                 temporizadores = running.compactMap { entry in
                     guard let timerId = entry.timerId, !temporizadoresTerminados.contains(timerId) else { return nil }
                     return WatchTemporizador(timerId: timerId, name: entry.name ?? "", remaining: entry.remaining ?? 0, isPaused: entry.state == "paused")
                 }
-            }
-            // El formato de hora casi nunca cambia: se pide cada 5 minutos.
-            if Date() >= nextAjustesFetch, let ajustes: AjustesHora = try? await client.request("ajustes"), let nueva = ajustes.hora {
-                hora = nueva
-                UserDefaults.standard.set(nueva, forKey: "hora")
-                nextAjustesFetch = Date().addingTimeInterval(300)
             }
             if let principal = await principalRequest {
                 principalPomodoroId = principal.data?.kind == "pomodoro" ? principal.data?.sourceId : nil
@@ -411,11 +408,39 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             if let current = await currentRequest {
                 lastTodayId = current.lastToday?.id
             }
-            lastSync = Date()
             syncNotifications()
+            try await refreshListas(client)
+            lastSync = Date()
         } catch {
             errorMessage = Self.mensajeError(error)
             NSLog("TomatitoWatch refresh error: \(error.localizedDescription)")
+        }
+    }
+
+    /// Las listas guardadas y el historial: lo que se crea, cambia o borra en la web
+    /// o en el iPhone aparece aquí en la siguiente actualización (cada 15 s).
+    private func refreshListas(_ client: APIClient) async throws {
+        let version = versionAlarmas
+        let day = Self.isoDay.string(from: Date())
+        async let pomodorosRequest: [Pomodoro] = client.request("pomodoros")
+        async let temporizadoresRequest: [Temporizador] = client.request("temporizadores")
+        async let alarmasRequest: [Alarma] = client.request("alarmas")
+        // Las 4 últimas sesiones de hoy, como el "Historial de hoy" del iPhone.
+        async let todayRequest: HistorialPage? = try? await client.requestFull("history-sesiones?date_from=\(day)&date_to=\(day)&per_page=4")
+        pomodoros = try await pomodorosRequest
+        temporizadoresGuardados = try await temporizadoresRequest
+        let todas = try await alarmasRequest
+        // Si mientras tanto se activó o desactivó una desde aquí, esta respuesta ya es vieja.
+        if version == versionAlarmas { alarmas = todas }
+        if let today = await todayRequest {
+            todayMinutes = today.summary.minutos
+            historialHoy = today.data
+        }
+        // El formato de hora casi nunca cambia: se pide cada 5 minutos.
+        if Date() >= nextAjustesFetch, let ajustes: AjustesHora = try? await client.request("ajustes"), let nueva = ajustes.hora {
+            hora = nueva
+            UserDefaults.standard.set(nueva, forKey: "hora")
+            nextAjustesFetch = Date().addingTimeInterval(300)
         }
     }
 
@@ -611,6 +636,29 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
 
     // MARK: - Temporizadores
 
+    /// Lanza un temporizador guardado, como el ▶ de la web y el iPhone. Pueden
+    /// correr varios a la vez, también el mismo.
+    func start(_ temporizador: Temporizador) async {
+        guard let client else { return }
+        do {
+            struct Lanzado: Decodable {
+                @FlexibleInt var timerId: Int
+                @FlexibleInt var duration: Int
+            }
+            // Esta respuesta viene "suelta", sin "data".
+            let json = try await client.requestRaw("temporizadores/\(temporizador.id)/start", method: "POST")
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            let lanzado = try decoder.decode(Lanzado.self, from: JSONSerialization.data(withJSONObject: json))
+            versionTemporizadores += 1
+            temporizadores.insert(WatchTemporizador(timerId: lanzado.timerId, name: temporizador.name, remaining: lanzado.duration, isPaused: false), at: 0)
+            syncNotifications()
+            await refresh()
+        } catch {
+            errorMessage = Self.mensajeError(error)
+        }
+    }
+
     func togglePause(_ item: WatchTemporizador) async {
         guard let client else { return }
         let path = item.isPaused ? "resume" : "pause"
@@ -654,7 +702,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
         let nowMinutes = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
         let todayKey = Self.isoDay.string(from: now)
 
-        for alarma in alarmas {
+        for alarma in proximasAlarmas {
             let parts = alarma.time.split(separator: ":")
             guard parts.count >= 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { continue }
             let key = "\(alarma.id)_\(todayKey)_\(alarma.time)"
@@ -674,6 +722,26 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             alarmaVibraciones = 15
             WKInterfaceDevice.current().play(.notification)
         }
+    }
+
+    /// Activa o desactiva una alarma, como el interruptor de la web y el iPhone.
+    func toggle(_ alarma: Alarma) async {
+        guard let client else { return }
+        cambiarEstado(alarma.id, activa: !alarma.isOn)
+        do {
+            try await client.requestRaw("alarmas/\(alarma.id)/toggle", method: "POST")
+            versionAlarmas += 1
+            await refresh()
+        } catch {
+            cambiarEstado(alarma.id, activa: alarma.isOn)
+            errorMessage = Self.mensajeError(error)
+        }
+    }
+
+    private func cambiarEstado(_ id: Int, activa: Bool) {
+        versionAlarmas += 1
+        guard let index = alarmas.firstIndex(where: { $0.id == id }) else { return }
+        alarmas[index].isActive = activa ? 1 : 0
     }
 
     /// "Detener alarma": se calla aquí y se avisa al servidor, para que la web
