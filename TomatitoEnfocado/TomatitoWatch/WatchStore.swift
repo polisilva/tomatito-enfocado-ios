@@ -189,7 +189,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     @Published var temporizadoresGuardados: [Temporizador] = []
     /// Todas las alarmas, activadas o no, como en la pestaña Alarmas del iPhone.
     @Published var alarmas: [Alarma] = []
-    /// Las que pueden sonar hoy (GET /alarmas/upcoming: hasta 3).
+    /// Las que suenan hoy (GET /alarmas/upcoming): el servidor ya mira los días.
     private var proximasAlarmas: [WatchAlarma] = []
     /// La alarma que está sonando; la tela muestra "Detener alarma".
     @Published var firingAlarma: FiringAlarma?
@@ -711,11 +711,17 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             if alarma.detenida == true {
                 alarmasDetenidas.insert(key)
                 alarmaProximoAviso.removeValue(forKey: key)
-                if firingAlarma?.key == key { firingAlarma = nil }
+                if firingAlarma?.key == key {
+                    firingAlarma = nil
+                    checkAlarmasEnseguida()
+                    return
+                }
                 continue
             }
             guard nowMinutes >= hour * 60 + minute, !alarmasDetenidas.contains(key) else { continue }
             if let next = alarmaProximoAviso[key], now < next { continue }
+            // Dos a la misma hora: de una en una. La otra suena al detener esta.
+            if let sonando = firingAlarma, sonando.key != key { continue }
 
             alarmaProximoAviso[key] = now.addingTimeInterval(TimeInterval(max(1, alarma.reminderMinutes ?? 5) * 60))
             firingAlarma = FiringAlarma(alarmId: alarma.id, key: key, name: alarma.name, time: alarma.time)
@@ -752,6 +758,16 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
         alarmaVibraciones = 0
         if firingAlarma?.key == alarma.key { firingAlarma = nil }
         Task { _ = try? await client?.requestRaw("alarmas/\(alarma.alarmId)/detener", method: "POST") }
+        checkAlarmasEnseguida()
+    }
+
+    /// Por si hay otra esperando su turno. Con un momento de por medio: si se
+    /// cambiara una por otra de golpe, el aviso se quedaría con el nombre anterior.
+    private func checkAlarmasEnseguida() {
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            checkAlarmas()
+        }
     }
 
     // MARK: - Avisos
