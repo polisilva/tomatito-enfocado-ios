@@ -7,42 +7,74 @@
 //
 
 import SwiftUI
+import WatchKit
 
 private func clock(_ seconds: Int) -> String {
     String(format: "%02d:%02d", max(0, seconds) / 60, max(0, seconds) % 60)
 }
 
+/// Las páginas del reloj. Se pasa de una a otra deslizando o con el menú de las esquinas.
+enum Pagina: Int {
+    case ahora, hoy, pomodoros, alarmas, temporizadores
+
+    /// Las dos pantallas de inicio, con el menú en las cuatro esquinas.
+    var esInicio: Bool { self == .ahora || self == .hoy }
+
+    var titulo: String {
+        switch self {
+        case .ahora, .hoy: return ""
+        case .pomodoros: return "Pomodoros"
+        case .alarmas: return "Alarmas"
+        case .temporizadores: return "Temporizadores"
+        }
+    }
+}
+
 struct WatchRootView: View {
     @EnvironmentObject var store: WatchStore
-    @State private var page: Int = {
+    @State private var page: Pagina = {
         #if DEBUG
         // Solo desarrollo: `-page N` abre en esa página (para capturas).
         let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-page"), i + 1 < args.count, let n = Int(args[i + 1]) { return n }
+        if let i = args.firstIndex(of: "-page"), i + 1 < args.count, let n = Int(args[i + 1]), let pagina = Pagina(rawValue: n) { return pagina }
         #endif
-        return WatchStore.inicioResumenGuardado ? 1 : 0
+        return WatchStore.inicioResumenGuardado ? .hoy : .ahora
     }()
+    /// El orden que se está mostrando. Cambia a la vez que `page`: si la página cambia
+    /// después de reordenar, el TabView se queda en la antigua.
+    @State private var resumenPrimero = WatchStore.inicioResumenGuardado
 
     var body: some View {
         if store.isLoggedIn {
             // La primera es la pantalla de inicio elegida en el iPhone: el contador o el
-            // Resumen. Los números de página no cambian, solo el orden.
-            TabView(selection: $page) {
-                if store.inicioResumen {
-                    TodayView().tag(1)
-                    NowView(page: $page).tag(0)
-                } else {
-                    NowView(page: $page).tag(0)
-                    TodayView().tag(1)
+            // Resumen. Las demás van en el orden de las pestañas del iPhone.
+            // Una sola NavigationStack y una sola barra para todas: con una por página la app
+            // se cierra, y al pasar a la página de al lado quedaban los botones de la anterior.
+            NavigationStack {
+                TabView(selection: $page) {
+                    if resumenPrimero {
+                        TodayView().tag(Pagina.hoy)
+                        NowView(page: $page).tag(Pagina.ahora)
+                    } else {
+                        NowView(page: $page).tag(Pagina.ahora)
+                        TodayView().tag(Pagina.hoy)
+                    }
+                    PomodorosView(page: $page).tag(Pagina.pomodoros)
+                    AlarmView().tag(Pagina.alarmas)
+                    TemporizadoresView(page: $page).tag(Pagina.temporizadores)
                 }
-                StartView(page: $page).tag(2)
-                AlarmView().tag(3)
+                .tabViewStyle(.verticalPage)
+                .id(resumenPrimero)
+                .navigationTitle(page.titulo)
+                .toolbar { esquinasDeArriba }
+                .overlay {
+                    if page.esInicio { esquinasDeAbajo }
+                }
             }
-            .tabViewStyle(.verticalPage)
-            .id(store.inicioResumen)
             // Si la cambian con el reloj abierto en una de las dos, se pasa a la elegida.
             .onChange(of: store.inicioResumen) { _, resumen in
-                if page < 2 { page = resumen ? 1 : 0 }
+                if page.esInicio { page = resumen ? .hoy : .ahora }
+                resumenPrimero = resumen
             }
             .fontDesign(.rounded)
             .tint(Color.tomate)
@@ -68,13 +100,167 @@ struct WatchRootView: View {
             .fontDesign(.rounded)
         }
     }
+
+    /// El menú principal: en las dos pantallas de inicio, un botón en cada esquina con el
+    /// contador o el anillo en el centro, y los mismos iconos que las pestañas del iPhone.
+    /// En las demás páginas, la flecha para volver. El sistema pasa la hora al centro.
+    @ToolbarContentBuilder
+    private var esquinasDeArriba: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            if page.esInicio {
+                BotonEsquina(nombre: "Pomodoros", icono: "timer") { page = .pomodoros }
+            } else {
+                BotonEsquina(nombre: "Volver", icono: "chevron.left") {
+                    page = store.inicioResumen ? .hoy : .ahora
+                }
+            }
+        }
+        if page.esInicio {
+            ToolbarItem(placement: .topBarTrailing) {
+                BotonEsquina(nombre: "Temporizadores", icono: "hourglass") { page = .temporizadores }
+            }
+        }
+    }
+
+    /// Las de abajo no van en .bottomBar: en watchOS 10.2 a veces no salían al abrir la app.
+    /// Mismo tamaño y sitio que las de arriba.
+    private var esquinasDeAbajo: some View {
+        HStack {
+            BotonAbajo(icono: "alarm", nombre: "Alarmas") { page = .alarmas }
+            Spacer()
+            if page == .ahora, let featured = store.featured {
+                AccionPrincipal(item: featured)
+                Spacer()
+            }
+            // La pantalla de inicio que no se está viendo.
+            if page == .ahora {
+                BotonAbajo(icono: "circle.circle", nombre: "Hoy") { page = .hoy }
+            } else {
+                BotonAbajo(icono: nil, nombre: "Contador") { page = .ahora }
+            }
+        }
+        .padding(.horizontal, 11)
+        .frame(height: Esquinas.alto)
+        .padding(.bottom, 9)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .ignoresSafeArea(edges: .bottom)
+    }
+}
+
+/// La franja de los botones de abajo. El sistema ya deja libre la mitad (el margen
+/// de abajo de la pantalla, unos 24 pt); `extra` es lo que falta.
+private enum Esquinas {
+    static let alto: CGFloat = 48
+    static let extra: CGFloat = 24
+    /// El ancho que queda entre las dos: pantalla menos margen, botón y aire a cada lado.
+    static let hueco = WKInterfaceDevice.current().screenBounds.width - 2 * (11 + 36 + 4)
+    /// Los anillos están medidos para el reloj de 45 mm (242 pt de alto). En los más
+    /// pequeños se encogen para que los botones de abajo no tapen el texto.
+    static let escala: CGFloat = {
+        let alto = WKInterfaceDevice.current().screenBounds.height
+        return min(1, max(0.7, 1 - (242 - alto) / 150))
+    }()
+}
+
+// MARK: - Menú principal
+
+private extension View {
+    /// Lo que se ve al abrir: ocupa la pantalla, entre las cuatro esquinas. El resto
+    /// queda debajo y se llega deslizando, sin nada a medias tapado por los botones.
+    func primeraPantalla() -> some View {
+        frame(maxWidth: .infinity)
+            // La altura que da el sistema no cuenta la franja de las esquinas.
+            .containerRelativeFrame(.vertical, alignment: .top) { alto, _ in alto + Esquinas.alto }
+    }
+
+    /// Un anillo con sus textos, del tamaño que permite el reloj.
+    func anillo(_ lado: CGFloat) -> some View {
+        frame(width: lado, height: lado)
+            .scaleEffect(Esquinas.escala)
+            .frame(width: lado * Esquinas.escala, height: lado * Esquinas.escala)
+    }
+
+    /// Al llegar al final, lo último queda por encima de las esquinas de abajo.
+    func hastaLasEsquinas() -> some View {
+        contentMargins(.bottom, Esquinas.extra, for: .scrollContent)
+    }
+}
+
+/// Botón redondo de la barra de arriba.
+private struct BotonEsquina: View {
+    var nombre: String
+    var icono: String
+    var accion: () -> Void
+
+    var body: some View {
+        Button(action: accion) {
+            Image(systemName: icono).foregroundStyle(Color.tomate)
+        }
+        .tint(Color.tomate.opacity(0.3))
+        .accessibilityLabel(nombre)
+    }
+}
+
+/// Botón redondo de abajo, sobre fondo negro para que no se mezcle con lo que pasa
+/// por detrás al deslizar. Sin icono muestra el 🍅 de la pestaña Inicio del iPhone.
+private struct BotonAbajo: View {
+    var icono: String?
+    var nombre: String
+    var color: Color = .tomate
+    var size: CGFloat = 36
+    var accion: () -> Void
+
+    var body: some View {
+        Button(action: accion) {
+            Group {
+                if let icono {
+                    Image(systemName: icono).foregroundStyle(color)
+                } else {
+                    Text("🍅")
+                }
+            }
+            .font(.system(size: size * 0.5, weight: .medium))
+            .frame(width: size, height: size)
+            .background(color.opacity(0.3), in: Circle())
+            .background(Color.black, in: Circle())
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(nombre)
+    }
+}
+
+/// Lo que más se toca del pomodoro, siempre a la vista entre las dos esquinas de
+/// abajo: Pausar o Reanudar, o empezar la fase siguiente cuando espera el toque.
+private struct AccionPrincipal: View {
+    @EnvironmentObject var store: WatchStore
+    var item: WatchActive
+
+    var body: some View {
+        if item.awaitingAdvance {
+            boton("play.fill", .exito, item.advanceText) { await store.advancePhase(item) }
+        } else if item.remaining > 0 || item.isPaused {
+            boton(item.isPaused ? "play.fill" : "pause.fill", .pausa, item.isPaused ? "Reanudar" : "Pausar") {
+                await store.togglePause(item)
+            }
+        }
+    }
+
+    private func boton(_ icono: String, _ color: Color, _ nombre: String, accion: @escaping () async -> Void) -> some View {
+        BotonAbajo(icono: icono, nombre: nombre, color: color, size: 46) { Task { await accion() } }
+    }
+}
+
+private extension WatchActive {
+    /// Igual que el botón del cartón de la web cuando la fase no avanza sola.
+    var advanceText: String { phase == "work" ? "¿Empezar Descanso?" : "¿Volver al Trabajo?" }
 }
 
 /// "Ahora", como el cartón de la web y el iPhone: el pomodoro destacado ⭐ va
 /// grande y, si hay más en marcha, debajo sale la lista para elegir otro.
 private struct NowView: View {
     @EnvironmentObject var store: WatchStore
-    @Binding var page: Int
+    @Binding var page: Pagina
 
     var body: some View {
         ScrollView {
@@ -104,6 +290,7 @@ private struct NowView: View {
                 }
             }
         }
+        .hastaLasEsquinas()
     }
 }
 
@@ -133,46 +320,43 @@ private struct FeaturedPomodoro: View {
                         .monospacedDigit()
                 }
             }
-            .frame(width: 108, height: 108)
+            .anillo(102)
+            linea
+        }
+        .primeraPantalla()
+        controls
+    }
+
+    /// Debajo del anillo: nombre y ciclo, o lo que pasa con la fase que terminó.
+    @ViewBuilder
+    private var linea: some View {
+        if item.awaitingAdvance {
+            Text(item.advanceText)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.exito)
+        } else if item.remaining == 0 && !item.isPaused {
+            HStack(spacing: 6) {
+                ProgressView().frame(width: 14, height: 14)
+                Text("Avanzando de fase…")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        } else {
             HStack(spacing: 3) {
                 Text(item.name).lineLimit(1)
                 Text("· Ciclo \(item.cycleLabel)").fixedSize()
             }
             .font(.caption)
             .foregroundStyle(.secondary)
-            controls
         }
     }
 
+    /// Pausar está siempre a la vista entre las esquinas (AccionPrincipal); el resto,
+    /// en el orden de la web y el iPhone: Detener · Reiniciar.
     @ViewBuilder
     private var controls: some View {
-        if item.awaitingAdvance {
-            // Igual que el botón del cartón de la web cuando la fase no avanza sola.
-            Button {
-                Task { await store.advancePhase(item) }
-            } label: {
-                Label(item.phase == "work" ? "¿Empezar Descanso?" : "¿Volver al Trabajo?", systemImage: "play.fill")
-                    .font(.footnote.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            // Verde como el botón de avanzar de fase de la web.
-            .tint(Color.exito)
-        } else if item.remaining == 0 && !item.isPaused {
-            HStack(spacing: 6) {
-                ProgressView().frame(width: 16, height: 16)
-                Text("Avanzando de fase…")
-            }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .frame(height: 44)
-        } else {
-            // Mismo orden que la web y el iPhone: Pausar · Detener · Reiniciar.
-            HStack(spacing: 10) {
-                RoundControl(systemName: item.isPaused ? "play.fill" : "pause.fill", color: .pausa,
-                             label: item.isPaused ? "Reanudar" : "Pausar") {
-                    Task { await store.togglePause(item) }
-                }
+        if !item.awaitingAdvance && (item.remaining > 0 || item.isPaused) {
+            HStack(spacing: 16) {
                 RoundControl(systemName: "stop.fill", color: .detener, label: "Detener") {
                     Task { await store.stop(item) }
                 }
@@ -236,33 +420,47 @@ private struct ActivePomodorosList: View {
 /// iPhone: atajo para volver a empezar el último de hoy.
 private struct IdleView: View {
     @EnvironmentObject var store: WatchStore
-    @Binding var page: Int
+    @Binding var page: Pagina
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             ZStack {
                 Circle().stroke(Color.tomate.opacity(0.25), lineWidth: 8)
                 Text("--:--")
-                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .font(.system(size: 18, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
             }
-            .frame(width: 64, height: 64)
+            .anillo(60)
             Text("Sin pomodoro activo")
                 .font(.headline)
-                .multilineTextAlignment(.center)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             if let last = store.lastTodayPomodoro {
                 Button {
                     Task { await store.start(last) }
                 } label: {
                     Label("Reiniciar \"\(last.name)\"", systemImage: "arrow.clockwise")
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
                 }
-                .tint(Color.tomate)
+                .buttonStyle(BotonBajo())
+            } else {
+                Button("Iniciar uno") { page = .pomodoros }
+                    .buttonStyle(BotonBajo())
             }
-            Button("Iniciar uno") { page = 2 }
-                .tint(store.lastTodayPomodoro == nil ? Color.tomate : Color.gray)
         }
+    }
+}
+
+/// Botón ancho más bajo que el del sistema, para que quepa encima de las esquinas.
+private struct BotonBajo: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(Color.tomate)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity)
+            .frame(height: 38 * Esquinas.escala)
+            .background(Color.tomate.opacity(configuration.isPressed ? 0.4 : 0.25), in: Capsule())
     }
 }
 
@@ -334,10 +532,11 @@ private struct TodayView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                ring
+                ring.primeraPantalla()
                 HistorialHoy()
             }
         }
+        .hastaLasEsquinas()
     }
 
     private var ring: some View {
@@ -358,12 +557,21 @@ private struct TodayView: View {
                 .foregroundStyle(Color.tomate)
                 .padding(.horizontal, 22)
             }
-            .frame(width: 116, height: 116)
-            Text("\(minutos) de \(meta) min")
-                .font(.footnote.weight(.semibold))
-            Text(detalle)
-                .font(.caption2)
-                .foregroundStyle(minutos >= meta ? Color.exito : Color.secondary)
+            .anillo(100)
+            // Van entre las dos esquinas de abajo.
+            Group {
+                Text("\(minutos) de \(meta) min")
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                // "¡Meta superada! +25 min" no cabe en una línea.
+                Text(detalle)
+                    .font(.caption2)
+                    .foregroundStyle(minutos >= meta ? Color.exito : Color.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            .minimumScaleFactor(0.7)
+            .frame(width: Esquinas.hueco)
         }
         .padding(.horizontal, 6)
         .accessibilityElement(children: .combine)
@@ -423,56 +631,75 @@ private struct HistorialHoy: View {
     }
 }
 
-/// "Iniciar": los pomodoros y los temporizadores guardados, los mismos que en la
-/// web y el iPhone, se hayan creado donde se hayan creado.
-private struct StartView: View {
+/// Los pomodoros guardados, los mismos que en la web y el iPhone, se hayan creado
+/// donde se hayan creado.
+private struct PomodorosView: View {
     @EnvironmentObject var store: WatchStore
-    @Binding var page: Int
+    @Binding var page: Pagina
 
     var body: some View {
         List {
-            Section("Pomodoros") {
-                if store.pomodoros.isEmpty {
-                    vacio("Sin pomodoros guardados.")
-                }
-                ForEach(store.pomodoros) { pomodoro in
-                    fila(nombre: pomodoro.name,
-                         detalle: "\(pomodoro.work) / \(pomodoro.shortBreak) / \(pomodoro.longBreak) min") {
-                        Text("🍅")
-                    } iniciar: {
-                        await store.start(pomodoro)
-                    }
-                }
+            if store.pomodoros.isEmpty {
+                FilaVacia(texto: "Sin pomodoros guardados.")
             }
-            Section("Temporizadores") {
-                if store.temporizadoresGuardados.isEmpty {
-                    vacio("Sin temporizadores guardados.")
-                }
-                ForEach(store.temporizadoresGuardados) { temporizador in
-                    fila(nombre: temporizador.name,
-                         detalle: temporizador.durationLabel ?? "\(temporizador.duration) s") {
-                        Image(systemName: "hourglass").foregroundStyle(Color.tomate)
-                    } iniciar: {
-                        await store.start(temporizador)
-                    }
+            ForEach(store.pomodoros) { pomodoro in
+                FilaIniciar(nombre: pomodoro.name,
+                            detalle: "\(pomodoro.work) / \(pomodoro.shortBreak) / \(pomodoro.longBreak) min",
+                            page: $page) {
+                    Text("🍅")
+                } iniciar: {
+                    await store.start(pomodoro)
                 }
             }
         }
-        .navigationTitle("Iniciar")
     }
+}
 
-    private func vacio(_ texto: String) -> some View {
+/// Los temporizadores guardados, también los mismos.
+private struct TemporizadoresView: View {
+    @EnvironmentObject var store: WatchStore
+    @Binding var page: Pagina
+
+    var body: some View {
+        List {
+            if store.temporizadoresGuardados.isEmpty {
+                FilaVacia(texto: "Sin temporizadores guardados.")
+            }
+            ForEach(store.temporizadoresGuardados) { temporizador in
+                FilaIniciar(nombre: temporizador.name,
+                            detalle: temporizador.durationLabel ?? "\(temporizador.duration) s",
+                            page: $page) {
+                    Image(systemName: "hourglass").foregroundStyle(Color.tomate)
+                } iniciar: {
+                    await store.start(temporizador)
+                }
+            }
+        }
+    }
+}
+
+private struct FilaVacia: View {
+    @EnvironmentObject var store: WatchStore
+    var texto: String
+
+    var body: some View {
         Text(store.isLoading ? "Cargando…" : texto)
             .font(.footnote)
             .foregroundStyle(.secondary)
     }
+}
 
-    /// Una fila con su icono; al tocarla se inicia y se vuelve a "Ahora".
-    private func fila(nombre: String, detalle: String, @ViewBuilder icono: () -> some View,
-                      iniciar: @escaping () async -> Void) -> some View {
-        let icono = icono()
-        return Button {
-            page = 0
+/// Una fila con su icono; al tocarla se inicia y se vuelve a "Ahora".
+private struct FilaIniciar<Icono: View>: View {
+    var nombre: String
+    var detalle: String
+    @Binding var page: Pagina
+    @ViewBuilder var icono: Icono
+    var iniciar: () async -> Void
+
+    var body: some View {
+        Button {
+            page = .ahora
             Task { await iniciar() }
         } label: {
             HStack(spacing: 10) {
@@ -500,9 +727,6 @@ private struct AlarmView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Alarmas", systemImage: "alarm.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.tomate)
                 if store.alarmas.isEmpty {
                     Text(store.isLoading ? "Cargando…" : "Todavía no has creado ninguna alarma.")
                         .font(.footnote)
