@@ -152,6 +152,12 @@ struct WatchRootView: View {
 private enum Esquinas {
     static let alto: CGFloat = 48
     static let extra: CGFloat = 24
+    /// Hueco al final de Contador y Hoy, para que lo último pueda subir hasta arriba sin
+    /// que asome a medias lo de antes. Es un hueco y no más `extra`: con más margen
+    /// (contentMargins) los botones de debajo del anillo dejaban de responder (watchOS 10.2).
+    static let alFinal: CGFloat = 36
+    /// Donde empieza la franja de abajo (un poco más abajo, por los bordes de los botones).
+    static let tope: CGFloat = WKInterfaceDevice.current().screenBounds.height - alto - 9 + 4
     /// El ancho que queda entre las dos: pantalla menos margen, botón y aire a cada lado.
     static let hueco = WKInterfaceDevice.current().screenBounds.width - 2 * (11 + 36 + 4)
     /// Los anillos están medidos para el reloj de 45 mm (242 pt de alto). En los más
@@ -183,6 +189,18 @@ private extension View {
     /// Al llegar al final, lo último queda por encima de las esquinas de abajo.
     func hastaLasEsquinas() -> some View {
         contentMargins(.bottom, Esquinas.extra, for: .scrollContent)
+    }
+
+    /// Lo que se desliza por debajo de las esquinas de abajo se desvanece: entre los
+    /// botones no quedan textos a medias. Solo para lo que va después de la primera
+    /// pantalla (los textos del anillo de Hoy van entre las esquinas a propósito).
+    func seVaBajoLasEsquinas() -> some View {
+        let tope: CGFloat = Esquinas.tope
+        return visualEffect { contenido, geo in
+            let dentro: CGFloat = geo.frame(in: .global).maxY - tope
+            let opacidad: Double = dentro <= 0 ? 1 : max(0, 1 - Double(dentro) / 16)
+            return contenido.opacity(opacidad)
+        }
     }
 }
 
@@ -277,6 +295,7 @@ private struct NowView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
+                            .seVaBajoLasEsquinas()
                     }
                     if store.active.count > 1 {
                         ActivePomodorosList()
@@ -287,6 +306,11 @@ private struct NowView: View {
                 // Como en Inicio del iPhone y la web: los temporizadores debajo del pomodoro.
                 if store.featured != nil && !store.temporizadores.isEmpty {
                     TemporizadoresList()
+                }
+                // Sin nada en marcha cabe todo en la pantalla: con el hueco quedaría a medio
+                // deslizar al detener desde abajo.
+                if store.featured != nil || !store.temporizadores.isEmpty {
+                    Color.clear.frame(height: Esquinas.alFinal)
                 }
             }
         }
@@ -364,6 +388,7 @@ private struct FeaturedPomodoro: View {
                     Task { await store.restart(item) }
                 }
             }
+            .seVaBajoLasEsquinas()
         }
     }
 }
@@ -378,6 +403,7 @@ private struct ActivePomodorosList: View {
             Text("Pomodoros activos")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
+                .seVaBajoLasEsquinas()
             ForEach(store.active) { item in
                 let isPrincipal = item.pomodoroId == store.principalPomodoroId
                 Button {
@@ -410,6 +436,7 @@ private struct ActivePomodorosList: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(isPrincipal ? "" : "Destacar este pomodoro")
+                .seVaBajoLasEsquinas()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -474,6 +501,7 @@ private struct TemporizadoresList: View {
             Text("Temporizadores activos")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
+                .seVaBajoLasEsquinas()
             ForEach(store.temporizadores) { item in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
@@ -509,6 +537,7 @@ private struct TemporizadoresList: View {
                 }
                 .padding(10)
                 .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .seVaBajoLasEsquinas()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -534,6 +563,7 @@ private struct TodayView: View {
             VStack(spacing: 14) {
                 ring.primeraPantalla()
                 HistorialHoy()
+                Color.clear.frame(height: Esquinas.alFinal)
             }
         }
         .hastaLasEsquinas()
@@ -589,10 +619,12 @@ private struct HistorialHoy: View {
             Text("Historial de hoy")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
+                .seVaBajoLasEsquinas()
             if store.historialHoy.isEmpty {
                 Text("Ningún pomodoro hoy.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .seVaBajoLasEsquinas()
             }
             ForEach(store.historialHoy) { sesion in
                 VStack(alignment: .leading, spacing: 1) {
@@ -616,6 +648,7 @@ private struct HistorialHoy: View {
                 .padding(.vertical, 6)
                 .padding(.horizontal, 10)
                 .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .seVaBajoLasEsquinas()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
