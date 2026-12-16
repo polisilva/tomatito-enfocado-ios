@@ -156,6 +156,10 @@ private enum Esquinas {
     /// que asome a medias lo de antes. Es un hueco y no más `extra`: con más margen
     /// (contentMargins) los botones de debajo del anillo dejaban de responder (watchOS 10.2).
     static let alFinal: CGFloat = 36
+    /// La primera pantalla ocupa al menos la altura visible menos esto: lo de debajo empieza
+    /// justo donde empieza la franja de abajo (en el de 45 mm: arriba 60, franja desde 189,
+    /// 10 de espacio). Al abrir queda escondido y, al deslizar, sale pegado a lo de arriba.
+    static let sobreLaFranja: CGFloat = 36
     /// Donde empieza la franja de abajo (un poco más abajo, por los bordes de los botones).
     static let tope: CGFloat = WKInterfaceDevice.current().screenBounds.height - alto - 9 + 4
     /// El ancho que queda entre las dos: pantalla menos margen, botón y aire a cada lado.
@@ -171,12 +175,14 @@ private enum Esquinas {
 // MARK: - Menú principal
 
 private extension View {
-    /// Lo que se ve al abrir: ocupa la pantalla, entre las cuatro esquinas. El resto
-    /// queda debajo y se llega deslizando, sin nada a medias tapado por los botones.
+    /// Lo que se ve al abrir, entre las cuatro esquinas. Lo de debajo empieza en la franja
+    /// de abajo: ahí no se ve ni se puede tocar (seVaBajoLasEsquinas) y sale al deslizar.
     func primeraPantalla() -> some View {
-        frame(maxWidth: .infinity)
-            // La altura que da el sistema no cuenta la franja de las esquinas.
-            .containerRelativeFrame(.vertical, alignment: .top) { alto, _ in alto + Esquinas.alto }
+        ZStack(alignment: .top) {
+            Color.clear.containerRelativeFrame(.vertical) { alto, _ in alto - Esquinas.sobreLaFranja }
+            self
+        }
+        .frame(maxWidth: .infinity)
     }
 
     /// Un anillo con sus textos, del tamaño que permite el reloj.
@@ -327,14 +333,14 @@ private struct FeaturedPomodoro: View {
         VStack(spacing: 4) {
             ZStack {
                 ActivityRings(rings: [.init(progress: item.progress, color: color)], lineWidth: 10)
-                VStack(spacing: 0) {
+                VStack(spacing: -3) {
                     Text(item.isPaused ? "Pausado" : item.phaseLabel)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(item.isPaused ? Color.pausa : color)
-                        // "Descanso corto" no cabe entero en lo alto del anillo.
+                        // Arriba el anillo se cierra: "Descanso largo" se encoge para no tocarlo.
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .frame(maxWidth: 70)
+                        .minimumScaleFactor(0.5)
+                        .frame(maxWidth: 60)
                     Text(clock(item.remaining))
                         .font(.system(size: 28, weight: .semibold, design: .rounded))
                         .monospacedDigit()
